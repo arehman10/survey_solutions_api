@@ -1,0 +1,493 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Data QC - Skip Logic and Values</title><style>
+body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f4f5f7;color:#1a1a1a}
+.logobar{background:#fff;padding:10px 28px;border-bottom:1px solid #e0e0e0}
+.logobar .wbtxt{font-size:13px;letter-spacing:.06em;color:#002244;font-weight:600}.logobar .wbtxt span{color:#666;font-weight:400}
+.mast{background:#002244;color:#fff;padding:18px 28px}.mast h1{margin:0;font-size:21px;font-weight:600}.mast .sub{color:#c9d4e0;font-size:12px;margin-top:5px;word-break:break-all}
+.wrap{max-width:1040px;margin:0 auto;padding:16px 28px 40px}
+.cards{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 4px}
+.card{flex:1 1 130px;background:#fff;border:1px solid #e3e6ea;border-radius:8px;padding:10px 13px;border-top:3px solid #002244}
+.card.dim{border-top-color:#9aa7b5}.card.warn{border-top-color:#C9A227}
+.card .v{font-size:20px;font-weight:700;color:#002244}.card .k{font-size:11px;color:#666;margin-top:2px;text-transform:uppercase;letter-spacing:.04em}
+.panel{background:#fff;border:1px solid #e3e6ea;border-radius:8px;padding:12px 16px;margin:12px 0;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;box-shadow:0 2px 6px rgba(0,0,0,.06)}
+.ctrl{display:flex;flex-direction:column;gap:3px;max-width:100%}
+.ctrl label{font-size:10.5px;color:#555;text-transform:uppercase;letter-spacing:.03em}
+.ctrl input,.ctrl select{font-size:13px;padding:4px 6px;border:1px solid #c9cfd6;border-radius:5px;min-width:64px;max-width:100%}
+#c_q{min-width:200px}#c_sec{min-width:180px}
+h2{font-size:15px;color:#002244;border-bottom:2px solid #C9A227;padding-bottom:4px;margin:22px 0 6px}
+.note{font-size:12px;color:#555;margin:2px 0 8px}
+section{background:#fff;border:1px solid #e3e6ea;border-radius:8px;padding:10px 16px 12px;margin-top:8px}
+.hrow{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px}
+.hlab{width:200px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.htrack{flex:1;background:#eef0f2;border-radius:3px;height:12px;overflow:hidden}
+.hbar{display:block;height:12px;background:#002244}
+.hval{width:120px;white-space:nowrap}
+details.qrow{background:#fff;border:1px solid #e3e6ea;border-radius:6px;margin:4px 0}
+.qrow summary{display:flex;gap:10px;align-items:center;padding:7px 12px;cursor:pointer;font-size:12.5px;flex-wrap:wrap;list-style:none}
+.qrow summary::-webkit-details-marker{display:none}
+.qv{min-width:150px;font-weight:700;color:#002244}
+.qsec{color:#666;font-size:11px;flex:1;min-width:120px;overflow-wrap:anywhere}
+.qn{color:#444;font-size:11.5px;white-space:nowrap}
+.strack{display:inline-block;width:60px;background:#eef0f2;height:8px;border-radius:2px;vertical-align:middle;margin-right:4px}
+.sbar{display:block;height:8px;background:#C9A227}
+.qbody{padding:4px 14px 10px;border-top:1px solid #eef0f2;font-size:12px;color:#333;overflow-wrap:anywhere}
+.qt{margin:6px 0}.qm{color:#666;margin:3px 0;font-size:11.5px}
+.chip{font-size:10px;border-radius:9px;padding:2px 8px;text-transform:uppercase;letter-spacing:.03em}
+.chip.ok{background:#eaf0f7;color:#002244}.chip.dim{background:#f0f0f0;color:#666}
+.chip.warn{background:#fdf6e3;color:#7a5b00}.chip.off{background:#f7f7f7;color:#666}
+.mono{font-family:Consolas,monospace}.nodata{color:#666;font-size:12px}
+.legend2{font-size:11.5px;color:#555;background:#fff;border:1px solid #e3e6ea;border-radius:8px;padding:8px 12px;margin:10px 0;line-height:1.5}
+.verdict{font-size:13px;font-weight:600;border-radius:8px;padding:10px 14px;margin:10px 0;border:1px solid}
+.verdict.ok{background:#eef7f0;border-color:#bfe0c8;color:#1e6b34}.verdict.warn{background:#fdf6e3;border-color:#ecd9a0;color:#7a5b00}.verdict.bad{background:#fbeeee;border-color:#e6c3c3;color:#8a1f1f}
+.foot{font-size:11px;color:#666;margin-top:24px;line-height:1.5}
+#l_more{font-size:11.5px;color:#8a6d00}
+.datasetline{color:#5a6672;font-size:12px;margin:-4px 0 12px}
+.chipnav{position:sticky;top:0;z-index:6;background:#f4f5f7;padding:8px 0 6px;margin:0 0 4px;border-bottom:1px solid #e3e6ea;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chipx{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #dfe4e8;border-radius:14px;padding:4px 11px;font-size:12px;color:#33404d;text-decoration:none;cursor:pointer}
+.chipx:hover{border-color:#9fb2c4}
+.chipx .n{font-weight:700;font-size:11px;padding:0 6px;border-radius:8px;font-variant-numeric:tabular-nums}
+.chipx .n.b{background:#fbeaea;color:#8a1f1f}.chipx .n.w{background:#fdf6e3;color:#7a5b00}.chipx .n.g{color:#1e6b34}.chipx.active .n.g{color:#fff}
+.chiputil{margin-left:auto;color:#556575;background:transparent;border:0;font:inherit;font-size:12px;cursor:pointer;padding:4px 8px;border-radius:14px}
+.chiputil:hover{background:#fff;box-shadow:inset 0 0 0 1px #dfe4e8}.chiputil+.chiputil{margin-left:0}
+.sblock{background:#fff;border:1px solid #e3e6ea;border-radius:8px;margin:10px 0;overflow:hidden}
+.sblock.sv-b{border-left:3px solid #a33}.sblock.sv-w{border-left:3px solid #C9A227}.sblock.sv-g{border-left:3px solid #7fbf95}
+.shead{display:flex;width:100%;align-items:baseline;gap:10px;padding:11px 16px;background:transparent;border:0;cursor:pointer;text-align:left;font-family:inherit}
+.shead h2{margin:0;font-size:15px;color:#002244;font-weight:600;border-bottom:0;padding-bottom:0}
+.pillc{font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;position:relative;top:-1px;font-variant-numeric:tabular-nums}
+.pillc.b{background:#fbeaea;color:#8a1f1f}.pillc.w{background:#fdf6e3;color:#7a5b00}.pillc.g{background:#eaf5ec;color:#1e6b34}
+.shead .sfind{color:#556575;font-size:12.5px;margin-left:auto;text-align:right;max-width:52%}
+.shead .chev{color:#8a97a4;font-size:11px;flex:0 0 auto;transition:transform .15s}
+.sblock.open .chev{transform:rotate(90deg)}
+.sbody{display:none;padding:2px 16px 14px;border-top:1px solid #eef0f2}
+.sblock.open .sbody{display:block}
+.sbody section{border:0;padding:0;margin-top:4px}
+@media print{.sbody{display:block!important}.chipnav{position:static}.shead .chev{display:none}.panel{box-shadow:none}}
+@media (prefers-reduced-motion: reduce){.shead .chev{transition:none}}
+</style></head><body>
+<div class="logobar"><!-- wbLogo slot: replace content with the base64 banner img -->
+<span class="wbtxt">THE WORLD BANK <span>| Development Economics - Policy Indicators</span> &nbsp;-&nbsp; ENTERPRISE SURVEYS <span>- What Businesses Experience</span></span></div>
+<div class="mast"><h1>Data QC — Skip Logic and Values — SYNTHETIC EXAMPLE</h1>
+<div class="sub">Generated 04 Sep 2026 &nbsp;-&nbsp; Synthetic final export</div></div>
+<div class="wrap">
+<div class="cards">
+<div class="card"><div class="v" id="k_recs">-</div><div class="k">records in view</div></div>
+<div class="card"><div class="v" id="k_shown">-</div><div class="k">questions in view</div></div>
+<div class="card warn"><div class="v" id="k_imiss">-</div><div class="k">unanswered when enabled</div></div>
+<div class="card warn"><div class="v" id="k_viol">-</div><div class="k">answers on disabled qs</div></div>
+<div class="card warn"><div class="v" id="k_bad">-</div><div class="k">out-of-list values</div></div>
+<div class="card warn"><div class="v" id="k_vund">-</div><div class="k">answered, gate undetermined</div></div>
+</div>
+<div class="datasetline">Audit: 18 records audited &nbsp;-&nbsp; 1 conditions evaluated &nbsp;-&nbsp; 2 always on &nbsp;-&nbsp; 0 not evaluable &nbsp;-&nbsp; 0 not in this file</div>
+<div class="verdict warn" id="x_repeat" style="display:none"></div>
+<div class="datasetline" id="x_marks"></div>
+<div class="panel">
+<div class="ctrl"><label for="c_q">Search variable or text</label><input id="c_q" type="text" placeholder="e.g. a3 or sales"></div>
+<div class="ctrl"><label for="c_sec">Section</label><select id="c_sec"></select></div>
+<div class="ctrl"><label for="c_st">Check status</label><select id="c_st"><option value="">All</option><option>evaluated</option><option value="always on">always asked</option><option>not evaluable</option><option>not in file</option></select></div>
+<div class="ctrl" id="ctl_ist"><label for="c_ist">Interview status</label><select id="c_ist"></select></div>
+<div class="ctrl" id="ctl_fd"><label for="c_fd">Filter variable</label><select id="c_fd"></select></div>
+<div class="ctrl" id="ctl_fv"><label for="c_fv">= value</label><select id="c_fv"></select></div>
+<div class="ctrl"><label for="c_minsh">Min share % (chart)</label><input id="c_minsh" type="number" min="0" max="100" step="1" value="0"></div>
+<div class="ctrl"><label for="c_sort">Sort questions by</label><select id="c_sort"><option value="hard">hard problems first</option><option value="sh">worst nonresponse share</option><option value="im">most unanswered</option><option value="vi">most violations</option><option value="bd">most out-of-list</option><option value="xd">most logic/export differences</option><option value="v">variable name</option></select></div>
+<div class="ctrl"><label for="c_prob">Problems only</label><input id="c_prob" type="checkbox" style="width:20px;height:20px"></div>
+</div>
+<div class="note"><b>Population scope:</b> Interview status and Filter variable are alternative breakdowns. Choosing one clears the other; use the command's <span class="mono">if</span> qualifier when both restrictions must be applied together.</div>
+<div class="legend2"><b>Reading the counts:</b> asked = the skip logic says the question applies to the record &nbsp;&middot;&nbsp; viol = answered while the logic says it should be off (hard problem) &nbsp;&middot;&nbsp; unans = applies but no answer was recorded &nbsp;&middot;&nbsp; bad codes = a value outside the option list &nbsp;&middot;&nbsp; undetermined = the enabling condition depends on an input that is itself unanswered &nbsp;&middot;&nbsp; not evaluable = part of the condition could not be translated or reads a question that is not in this file; such records are not counted as asked, viol, unans or undetermined</div>
+<nav class='chipnav' aria-label='Audit sections'>
+<a class='chipx' href='#s_imiss' data-sec='s_imiss'>Nonresponse<span class='n' id='cb_imiss' style='display:none'></span></a>
+<a class='chipx' href='#sec_viol' data-sec='sec_viol'>Disabled answers<span class='n' id='cb_viol' style='display:none'></span></a>
+<a class='chipx' href='#sec_vund' data-sec='sec_vund'>Undetermined gate<span class='n' id='cb_vund' style='display:none'></span></a>
+<a class='chipx' href='#sec_bad' data-sec='sec_bad'>Out-of-list<span class='n' id='cb_bad' style='display:none'></span></a>
+<a class='chipx' href='#s_list' data-sec='s_list'>Questions</a>
+<button type='button' class='chiputil' id='dq_expall'>Expand all</button>
+<button type='button' class='chiputil' id='dq_collall'>Collapse all</button>
+</nav>
+<div id="v_chk" class="verdict ok"></div>
+<div class='sblock' id='s_imiss'><button class='shead' type='button' aria-expanded='false'><h2>Item nonresponse (enabled but unanswered)</h2><span class='pillc' id='p_imiss' style='display:none'></span><span class='sfind' id='f_imiss'></span><span class='chev'>&#9654;</span></button><div class='sbody'>
+<div class="note">Top questions by unanswered share among records where the question was enabled (10+ enabled records). Service and desk questions often sit at 100% - use the filters or search to focus on interview content, and raise Min share to cut noise.</div>
+<section id="ch_imiss"></section>
+</div></div>
+<div class='sblock' id='sec_viol'><button class='shead' type='button' aria-expanded='false'><h2>Answers on disabled questions</h2><span class='pillc' id='p_viol' style='display:none'></span><span class='sfind' id='f_viol'></span><span class='chev'>&#9654;</span></button><div class='sbody'>
+<div class="note">Hard skip violations: an answer is present although the skip logic disables the question. These enter via preloading, API writes, or questionnaire version changes.</div>
+<section id="ch_viol"></section>
+</div></div>
+<div class='sblock' id='sec_vund'><button class='shead' type='button' aria-expanded='false'><h2>Answered while the gate is undetermined</h2><span class='pillc' id='p_vund' style='display:none'></span><span class='sfind' id='f_vund'></span><span class='chev'>&#9654;</span></button><div class='sbody'>
+<div class="note">An answer exists while the effective gate remains undetermined after Boolean short-circuiting. Review the condition and source data: this can reflect a missing required input, preloading, or a questionnaire-version change.</div>
+<section id="ch_vund"></section>
+</div></div>
+<div class='sblock' id='sec_bad'><button class='shead' type='button' aria-expanded='false'><h2>Single-select values outside the option list</h2><span class='pillc' id='p_bad' style='display:none'></span><span class='sfind' id='f_bad'></span><span class='chev'>&#9654;</span></button><div class='sbody'>
+<div class="note">Values not in the questionnaire option list - open the question below to see which values (often special codes missing from the instrument definition).</div>
+<section id="ch_bad"></section>
+</div></div>
+<div class='sblock' id='s_list'><button class='shead' type='button' aria-expanded='false'><h2>Questions</h2><span class='sfind' id='f_list'></span><span class='chev'>&#9654;</span></button><div class='sbody'>
+<div class="note">Click any row for the question text, its skip condition, and the offending values. <span id="l_more"></span></div>
+<div id="list"></div>
+</div></div>
+<div class="foot"><b>Method.</b> Enabling conditions from the questionnaire HTML are translated to tri-state Stata expressions (true / false / unknown). OR uses max() and AND uses min(), so true OR unknown stays true and false AND unknown stays false; only the unresolved final gate is excluded as undetermined. Missing codes normalised: -9 and the ##N/A## string sentinel. Conditions that cannot be translated are not evaluable: they are never guessed and never counted as problems. Multi-select, list and GPS questions are read through their export columns. The export marks an asked but unanswered question with -999999999 or ##N/A## and leaves a question that was not asked empty; that evidence is compared with the logic for information only.<br><b>Cut-offs.</b> The counts use none. Display limits are conventions chosen by this package, not published standards: the nonresponse chart shows questions with 10 or more enabled records, charts show 15 bars, the question list shows 250 rows, and filters() takes 20 values per variable and 40 in all. Produced by suso paradata check (suso v1.8.0) on 04 Sep 2026.</div>
+</div><script>
+var D={"meta":{"statuses":[{"c":100,"l":"Completed","n":14},{"c":120,"l":"SupervisorApproved","n":4}],"fdims":[{"v":"region","vals":[{"c":"1","l":"North","n":9},{"c":"2","l":"South","n":9}]}]},"rows":[{"v":"has_employees","st":"always on","s":"Employment","t":"Numeric","q":"Does the business have permanent employees?","e":"","bv":"","on":18,"und":0,"vu":0,"vi":0,"im":0,"bd":0,"sh":0.0,"ons":[14,4],"uns":[0,0],"vus":[0,0],"vis":[0,0],"ims":[0,0],"bds":[0,0],"fv":{"region":{"1":[9,0,0,0,0,0],"2":[9,0,0,0,0,0]}}},{"v":"employees","st":"evaluated","s":"Employment","t":"Numeric","q":"How many permanent employees worked here last month?","e":"has_employees == 1","bv":"","on":17,"und":0,"vu":0,"vi":0,"im":2,"bd":0,"sh":0.11764705882352941,"ons":[13,4],"uns":[0,0],"vus":[0,0],"vis":[0,0],"ims":[2,0],"bds":[0,0],"fv":{"region":{"1":[8,0,0,0,2,0],"2":[9,0,0,0,0,0]}}},{"v":"sales","st":"always on","s":"Sales","t":"Numeric","q":"What were total sales last month?","e":"","bv":"","on":18,"und":0,"vu":0,"vi":0,"im":0,"bd":0,"sh":0.0,"ons":[14,4],"uns":[0,0],"vus":[0,0],"vis":[0,0],"ims":[0,0],"bds":[0,0],"fv":{"region":{"1":[9,0,0,0,0,0],"2":[9,0,0,0,0,0]}}}]};
+/* suso paradata check - dynamic dashboard engine */
+var C = {
+  deriveF: function(rows, dim, val){
+    var out=[], i, r, cell;
+    for(i=0;i<rows.length;i++){
+      r=rows[i];
+      if(!r.fv || !r.fv[dim] || !r.fv[dim][val]){ out.push(r); continue; }
+      cell=r.fv[dim][val];
+      out.push({v:r.v, st:r.st, s:r.s, t:r.t, q:r.q, e:r.e, bv:r.bv, vu:cell[2],
+        on:cell[0], und:cell[1], vi:cell[3], im:cell[4], bd:cell[5], nc:r.nc,
+        ne:C.xcell(r,dim,val,0), xn:C.xcell(r,dim,val,1), xf:C.xcell(r,dim,val,2),
+        sh:cell[0]>0?cell[4]/cell[0]:null});
+    }
+    return out;
+  },
+  xcell: function(r, dim, val, k){
+    var x=r.fx&&r.fx[dim]&&r.fx[dim][val]; return x?(x[k]||0):0;
+  },
+  recsF: function(meta, dim, val){
+    if(!meta || !meta.fdims) return null;
+    var i, j;
+    for(i=0;i<meta.fdims.length;i++){
+      if(meta.fdims[i].v!==dim) continue;
+      for(j=0;j<meta.fdims[i].vals.length;j++)
+        if(meta.fdims[i].vals[j].c===val) return meta.fdims[i].vals[j].n;
+    }
+    return null;
+  },
+  derive: function(rows, meta, sel){
+    if(sel==='' || !meta || !meta.statuses || !meta.statuses.length) return rows;
+    var idxs=[], i, j;
+    if(sel==='APP'){
+      for(i=0;i<meta.statuses.length;i++) if(meta.statuses[i].c===120||meta.statuses[i].c===130) idxs.push(i);
+    } else if(sel==='FIELD'){
+      for(i=0;i<meta.statuses.length;i++) if([65,100,120,125,130].indexOf(meta.statuses[i].c)>=0) idxs.push(i);
+    } else idxs.push(parseInt(sel,10));
+    var out=[];
+    for(i=0;i<rows.length;i++){
+      var r=rows[i];
+      if(!r.ons){ out.push(r); continue; }
+      var d={v:r.v, st:r.st, s:r.s, t:r.t, q:r.q, e:r.e, bv:r.bv, nc:r.nc, vu:0, on:0, und:0, vi:0, im:0, bd:0, ne:0, xn:0, xf:0, sh:null};
+      for(j=0;j<idxs.length;j++){
+        var k=idxs[j];
+        d.on+=r.ons[k]||0; d.und+=(r.uns?r.uns[k]:0)||0; d.vu+=(r.vus?r.vus[k]:0)||0; d.vi+=(r.vis?r.vis[k]:0)||0;
+        d.im+=(r.ims?r.ims[k]:0)||0; d.bd+=(r.bds?r.bds[k]:0)||0;
+        d.ne+=(r.nes?r.nes[k]:0)||0; d.xn+=(r.xns?r.xns[k]:0)||0; d.xf+=(r.xfs?r.xfs[k]:0)||0;
+      }
+      d.sh = d.on>0 ? d.im/d.on : null;
+      out.push(d);
+    }
+    return out;
+  },
+  recs: function(meta, sel){
+    if(sel==='' && meta && typeof meta.nobs==='number') return meta.nobs;
+    if(!meta || !meta.statuses || !meta.statuses.length) return null;
+    var i, t=0;
+    if(sel===''){ for(i=0;i<meta.statuses.length;i++) t+=meta.statuses[i].n||0; return t; }
+    if(sel==='APP'){
+      for(i=0;i<meta.statuses.length;i++) if(meta.statuses[i].c===120||meta.statuses[i].c===130) t+=meta.statuses[i].n||0;
+      return t;
+    }
+    if(sel==='FIELD'){
+      for(i=0;i<meta.statuses.length;i++) if([65,100,120,125,130].indexOf(meta.statuses[i].c)>=0) t+=meta.statuses[i].n||0;
+      return t;
+    }
+    var k=parseInt(sel,10);
+    return meta.statuses[k] ? (meta.statuses[k].n||0) : null;
+  },
+  filt: function(rows, S){
+    var out=[], i, r, q;
+    for(i=0;i<rows.length;i++){
+      r=rows[i];
+      if(S.sec && r.s!==S.sec) continue;
+      if(S.st && r.st!==S.st) continue;
+      if(S.prob && !((r.vi||0)>0 || (r.im||0)>0 || (r.bd||0)>0 || (r.vu||0)>0)) continue;
+      if(S.q){
+        q=S.q.toLowerCase();
+        if(r.v.toLowerCase().indexOf(q)<0 && (r.q||'').toLowerCase().indexOf(q)<0) continue;
+      }
+      out.push(r);
+    }
+    return out;
+  },
+  srt: function(rows, key){
+    var out=rows.slice();
+    if(key==='v'){ out.sort(function(a,b){ return a.v<b.v?-1:1; }); return out; }
+    if(key==='hard'){
+      out.sort(function(a,b){
+        var ah=(a.vi||0)+(a.bd||0)+(a.vu||0), bh=(b.vi||0)+(b.bd||0)+(b.vu||0);
+        if(bh!==ah) return bh-ah;
+        var as2=(a.sh===null||a.sh===undefined)?-1:a.sh, bs2=(b.sh===null||b.sh===undefined)?-1:b.sh;
+        if(bs2!==as2) return bs2-as2;
+        return a.v<b.v?-1:1;
+      });
+      return out;
+    }
+    out.sort(function(a,b){
+      var av=a[key], bv=b[key];
+      if(key==='xd'){ av=(a.xn||0)+(a.xf||0); bv=(b.xn||0)+(b.xf||0); }
+      if(av===null||av===undefined) av=-1;
+      if(bv===null||bv===undefined) bv=-1;
+      if(bv!==av) return bv-av;
+      return a.v<b.v?-1:1;
+    });
+    return out;
+  },
+  kpis: function(rows){
+    var t={n:rows.length, nim:0, im:0, vi:0, bd:0, vu:0, xn:0, xf:0}, i;
+    for(i=0;i<rows.length;i++){
+      t.im+=rows[i].im||0; t.vi+=rows[i].vi||0; t.bd+=rows[i].bd||0; t.vu+=rows[i].vu||0;
+      t.xn+=rows[i].xn||0; t.xf+=rows[i].xf||0; if(rows[i].im>0) t.nim++;
+    }
+    return t;
+  },
+  topBy: function(rows, key, minOn, minSh, n){
+    var out=[], i, r;
+    for(i=0;i<rows.length;i++){
+      r=rows[i];
+      if(!(r[key]>0)) continue;
+      if(minOn && !((r.on||0)>=minOn)) continue;
+      if(minSh && !((r.sh||0)>=minSh)) continue;
+      out.push(r);
+    }
+    out=C.srt(out, key==='im'?'sh':key);
+    return out.slice(0, n||15);
+  }
+};
+if (typeof module!=='undefined' && module.exports) module.exports=C;
+
+if (typeof document!=='undefined') {
+var Q=String.fromCharCode(34);
+function at(n,v){ return ' '+n+'='+Q+v+Q; }
+function el(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fc(x){
+  if(x===null||x===undefined) return '.';
+  var s=String(Math.round(x)), o='', c=0, i;
+  for(i=s.length-1;i>=0;i--){ o=s.charAt(i)+o; c++; if(c%3===0&&i>0) o=','+o; }
+  return o;
+}
+function pct(x){ return (x===null||x===undefined)?'.':(100*x).toFixed(1)+'%'; }
+
+function settings(){
+  return {
+    q: el('c_q').value.trim(),
+    sec: el('c_sec').value,
+    st: el('c_st').value,
+    prob: el('c_prob').checked,
+    ist: el('c_ist').value,
+    fd:  el('c_fd').value,
+    fv:  el('c_fv').value,
+    minsh: (parseFloat(el('c_minsh').value)||0)/100,
+    sort: el('c_sort').value
+  };
+}
+
+function hbars(cont, rows, key, denomNote){
+  if(!rows.length){ el(cont).innerHTML='<p class='+Q+'nodata'+Q+'>Nothing above the current thresholds.</p>'; return; }
+  var max=0, i;
+  for(i=0;i<rows.length;i++) if(rows[i][key]>max) max=rows[i][key];
+  var s='';
+  for(i=0;i<rows.length;i++){
+    var r=rows[i], w=Math.max(2, Math.round(100*r[key]/max));
+    var val=(key==='im') ? (fc(r.im)+' ('+pct(r.sh)+')') : fc(r[key]);
+    s+='<div class='+Q+'hrow'+Q+'><span class='+Q+'hlab mono'+Q+'>'+esc(r.v)+'</span>'+
+       '<span class='+Q+'htrack'+Q+'><span class='+Q+'hbar'+Q+at('style','width:'+w+'%')+'></span></span>'+
+       '<span class='+Q+'hval'+Q+'>'+val+'</span></div>';
+  }
+  el(cont).innerHTML=s;
+}
+
+function chip(st){
+  var cl = st==='evaluated'?'ok':(st==='always on'?'dim':(st==='not evaluable'?'warn':'off'));
+  var lab = st==='always on' ? 'always asked' : st;
+  return '<span class='+Q+'chip '+cl+Q+'>'+esc(lab)+'</span>';
+}
+
+function renderList(rows, S){
+  var k=Math.min(rows.length, 250), s='', i;
+  for(i=0;i<k;i++){
+    var r=rows[i];
+    var shb = (r.sh!=null && r.on>0)
+      ? '<span class='+Q+'strack'+Q+'><span class='+Q+'sbar'+Q+at('style','width:'+Math.round(100*Math.min(r.sh,1))+'%')+'></span></span>'+pct(r.sh)
+      : '';
+    s+='<details class='+Q+'qrow'+Q+'><summary>'+
+       '<span class='+Q+'mono qv'+Q+'>'+esc(r.v)+'</span>'+chip(r.st)+
+       '<span class='+Q+'qsec'+Q+'>'+esc(r.s||'')+'</span>'+
+       '<span class='+Q+'qn'+Q+'>asked '+fc(r.on)+'</span>'+
+       '<span class='+Q+'qn'+Q+(r.vi>0?' style='+Q+'color:#a33;font-weight:700'+Q:'')+'>viol '+fc(r.vi)+'</span>'+
+       '<span class='+Q+'qn'+Q+'>unans '+fc(r.im)+' '+shb+'</span>'+
+       '<span class='+Q+'qn'+Q+(r.bd>0?' style='+Q+'color:#7a5b00;font-weight:700'+Q:'')+'>bad codes '+fc(r.bd)+'</span>'+
+       '</summary><div class='+Q+'qbody'+Q+'>'+
+       (r.q?('<div class='+Q+'qt'+Q+'>&quot;'+esc(r.q)+'&quot;</div>'):'')+
+       (r.t?('<div class='+Q+'qm'+Q+'>Type: '+esc(r.t)+'</div>'):'')+
+       (r.e?('<div class='+Q+'qm'+Q+'>Asked only when: <span class='+Q+'mono'+Q+'>'+esc(r.e)+'</span></div>'):'')+
+       (r.bv?('<div class='+Q+'qm'+Q+'>Out-of-list values (count): <span class='+Q+'mono'+Q+'>'+esc(r.bv)+'</span></div>'):'')+
+       (r.nc>1?('<div class='+Q+'qm'+Q+'>Read through '+fc(r.nc)+' export columns.</div>'):'')+
+       (r.st==='not evaluable'?('<div class='+Q+'qm'+Q+'>The condition cannot be translated or reads a question that is not in this file, so no record was classified.</div>'):'')+
+       (r.ne>0?('<div class='+Q+'qm'+Q+'>'+fc(r.ne)+' records are not evaluable: they depend on a part of the condition that cannot be translated or is not in this file. They are not counted as asked, violation, unanswered or undetermined.</div>'):'')+
+       ((r.xn>0||r.xf>0)?('<div class='+Q+'qm'+Q+'>Compared with the export: '+fc(r.xn||0)+' records asked by the logic have an empty cell (not asked); '+fc(r.xf||0)+' records not asked by the logic are marked as asked but unanswered.</div>'):'')+
+       ((r.und>0)?('<div class='+Q+'qm'+Q+'>'+fc(r.und)+' records have a gate that remains undetermined because an input is unanswered'+((r.vu>0)?(' - <b>'+fc(r.vu)+' of them carry an answer and require review</b>'):'')+'.</div>'):'')+
+       '</div></details>';
+  }
+  el('list').innerHTML=s || '<p class='+Q+'nodata'+Q+'>No questions match the filters.</p>';
+  el('l_more').textContent = rows.length>k ? ('Showing '+k+' of '+rows.length+' questions - refine the filters.') : '';
+}
+
+function fvOptions(){
+  var dim=el('c_fd').value, Q3=String.fromCharCode(34), s='<option value='+Q3+Q3+'>-</option>', i, j;
+  if(dim && D.meta && D.meta.fdims){
+    for(i=0;i<D.meta.fdims.length;i++){
+      if(D.meta.fdims[i].v!==dim) continue;
+      var vv=D.meta.fdims[i].vals;
+      for(j=0;j<vv.length;j++){
+        var c=vv[j].c.charAt(0)==='.'?'0'+vv[j].c:vv[j].c, lab=(vv[j].l&&vv[j].l!==vv[j].c)?(vv[j].l.indexOf(vv[j].c+' ')===0?vv[j].l:c+' '+vv[j].l):c;
+        s+='<option value='+Q3+esc(vv[j].c)+Q3+'>'+esc(lab)+' ('+fc(vv[j].n)+')</option>';
+      }
+    }
+  }
+  el('c_fv').innerHTML=s;
+}
+/* triage sections: live severity, pills, findings (Data QC) */
+var secState=Object.create(null), secDefaultsDone=false;
+function secApply(id){
+  var s=el(id); if(!s) return;
+  var st=secState[id]||(secState[id]={open:false,sev:''});
+  s.className='sblock'+(st.sev?(' sv-'+st.sev):'')+(st.open?' open':'');
+  var b=s.querySelector('.shead');
+  if(b) b.setAttribute('aria-expanded',st.open?'true':'false');
+}
+function secOpen(id,open){if(open&&document.body.classList.contains('compact-sections')){compactView(id);return;} var st=secState[id]||(secState[id]={open:false,sev:''}); st.open=!!open; secApply(id); }
+function secToggle(id){if(document.body.classList.contains('compact-sections')){compactView(id);return;} var st=secState[id]||(secState[id]={open:false,sev:''}); st.open=!st.open; secApply(id); }
+function secSev(id,sev){ var st=secState[id]||(secState[id]={open:false,sev:''}); st.sev=sev||''; secApply(id); }
+function setPill(pid,cid,n,sev){
+  var txt=(n>0)?fc(n):'\u2713', cls=(n>0)?sev:'g';
+  var p=el(pid); if(p){ p.textContent=txt; p.className='pillc '+cls; p.style.display=''; }
+  var c=el(cid); if(c){ c.textContent=txt; c.className='n '+cls; c.style.display=''; }
+}
+function setFind(fid,txt){ var f=el(fid); if(f) f.textContent=txt; }
+function plural(n,s,p){ return n===1?s:(p||(s+'s')); }
+function initDqSections(){
+  var i, hs=document.querySelectorAll('.sblock .shead');
+  for(i=0;i<hs.length;i++)(function(b){ b.addEventListener('click',function(){ var s=b.parentNode; if(s&&s.id) secToggle(s.id); }); })(hs[i]);
+  var cs=document.querySelectorAll('.chipx');
+  for(i=0;i<cs.length;i++)(function(a){ a.addEventListener('click',function(ev){
+    if(ev&&ev.preventDefault) ev.preventDefault();
+    var id=a.getAttribute('data-sec'); if(!id) return;
+    secOpen(id,true);
+    var s=el(id); if(s&&s.scrollIntoView) s.scrollIntoView({behavior:'smooth',block:'start'});
+  }); })(cs[i]);
+  var ea=el('dq_expall'), ec=el('dq_collall'), all=document.querySelectorAll('.sblock'), j;
+  if(ea) ea.addEventListener('click',function(){ for(j=0;j<all.length;j++) if(all[j].id) secOpen(all[j].id,true); });
+  if(ec) ec.addEventListener('click',function(){ for(j=0;j<all.length;j++) if(all[j].id) secOpen(all[j].id,false); });
+}
+function updateDqSections(K,scope){
+  secSev('s_imiss', K.im>0?'w':'g'); setPill('p_imiss','cb_imiss',K.im,'w');
+  setFind('f_imiss', K.im>0
+    ? (fc(K.im)+' unanswered enabled '+plural(K.im,'cell')+' across '+fc(K.nim)+' '+plural(K.nim,'question'))
+    : 'No enabled-but-unanswered cells in this view');
+  secSev('sec_viol', K.vi>0?'b':'g'); setPill('p_viol','cb_viol',K.vi,'b');
+  setFind('f_viol', K.vi>0
+    ? (fc(K.vi)+' '+plural(K.vi,'answer')+' on disabled questions')
+    : 'No answers on disabled questions in this view');
+  secSev('sec_vund', K.vu>0?'b':'g'); setPill('p_vund','cb_vund',K.vu,'b');
+  setFind('f_vund', K.vu>0
+    ? (fc(K.vu)+' answered while the gate is undetermined')
+    : 'No undetermined-gate answers in this view');
+  secSev('sec_bad', K.bd>0?'b':'g'); setPill('p_bad','cb_bad',K.bd,'b');
+  setFind('f_bad', K.bd>0
+    ? (fc(K.bd)+' out-of-list '+plural(K.bd,'value'))
+    : 'No out-of-list values in this view');
+  setFind('f_list', fc(K.n)+' '+plural(K.n,'question')+' in view - '+scope);
+  if(!secDefaultsDone){ secDefaultsDone=true; secOpen('s_list',true); }
+}
+function renderAll(){
+  var S=settings();
+  var rows0;
+  if(S.fd && S.fv) rows0=C.deriveF(D.rows, S.fd, S.fv);
+  else rows0=C.derive(D.rows, D.meta, S.ist);
+  var rows=C.filt(rows0, S);
+  var K=C.kpis(rows);
+  el('k_shown').textContent=fc(K.n);
+  var rc=(S.fd&&S.fv)?C.recsF(D.meta,S.fd,S.fv):C.recs(D.meta,S.ist);
+  el('k_recs').textContent = rc===null ? '-' : fc(rc);
+  el('k_imiss').textContent=fc(K.im);
+  el('k_viol').textContent=fc(K.vi);
+  el('k_bad').textContent=fc(K.bd);
+  el('k_vund').textContent=fc(K.vu);
+  var xm=D.meta?D.meta.marks:undefined;
+  el('x_marks').textContent = xm===1 ? ('Logic compared with the export marks (information only, in no other count): '+fc(K.xn)+' question-cases where the logic asks but the export cell is empty (not asked), '+fc(K.xf)+' where the logic does not ask but the export says asked and unanswered.')
+    : (xm===0 ? 'No export marks (-999999999 or ##N/A##) were available in data(), so the logic was not compared with them.' : '');
+  var hard=(K.vi||0)+(K.bd||0)+(K.vu||0), vtx, vcl;
+  var scope = (S.fd&&S.fv) ? ('filter '+S.fd+' = '+S.fv) : (S.ist==='FIELD' ? 'records with fieldwork done' : (S.ist==='' ? 'ALL records including not-yet-started ones' : 'the selected status'));
+  if(hard>0){
+    vtx='Hard problems: '+fc(K.vi)+' answer(s) on disabled questions, '+fc(K.bd)+' out-of-list value(s), '+fc(K.vu)+' undetermined-with-answer, across '+fc(K.n)+' question(s) in view. Item nonresponse: '+fc(K.im)+' unanswered enabled cell(s). Scope: '+scope+'.';
+    vcl='bad';
+  } else {
+    vtx='No hard problems in this view. The workload is item nonresponse: '+fc(K.im)+' unanswered enabled cell(s) across '+fc(K.nim)+' question(s). Scope: '+scope+'.';
+    vcl=(K.im>0)?'warn':'ok';
+  }
+  el('v_chk').textContent=vtx;
+  el('v_chk').className='verdict '+vcl;
+  if(window.parent!==window)window.parent.postMessage({type:'suso-tab-badge',n:hard,sev:(hard>0?'b':(K.im>0?'w':'g'))},'*');
+  updateDqSections(K,scope);
+  hbars('ch_imiss', C.topBy(rows,'im',10,S.minsh,15), 'im');
+  var tv=C.topBy(rows,'vi',0,0,15);
+  if(tv.length) hbars('ch_viol', tv, 'vi'); else el('ch_viol').innerHTML='<p class=\"nodata\">None in this view.</p>';
+  var tb=C.topBy(rows,'bd',0,0,15);
+  if(tb.length) hbars('ch_bad', tb, 'bd'); else el('ch_bad').innerHTML='<p class=\"nodata\">None in this view.</p>';
+  var tu=C.topBy(rows,'vu',0,0,15);
+  if(tu.length) hbars('ch_vund', tu, 'vu'); else el('ch_vund').innerHTML='<p class=\"nodata\">None in this view.</p>';
+  renderList(C.srt(rows, S.sort), S);
+}
+
+function init(){
+  var i;
+  var sts=(D.meta&&D.meta.statuses)?D.meta.statuses:[];
+  if(sts.length){
+    var hasApp=false, o='<option value='+Q+Q+'>All statuses</option>';
+    var hasField=false;
+    for(i=0;i<sts.length;i++){ if(sts[i].c===120||sts[i].c===130) hasApp=true; if([65,100,120,125,130].indexOf(sts[i].c)>=0) hasField=true; }
+    if(hasField) o+='<option value='+Q+'FIELD'+Q+'>Fieldwork done (completed + rejected + approved)</option>';
+    if(hasApp) o+='<option value='+Q+'APP'+Q+'>Approved only (Sup + HQ)</option>';
+    for(i=0;i<sts.length;i++) o+='<option value='+Q+i+Q+'>'+esc(sts[i].l||String(sts[i].c))+' ('+fc(sts[i].n)+')</option>';
+    el('c_ist').innerHTML=o;
+    if(hasField) el('c_ist').value='FIELD';
+  } else {
+    el('ctl_ist').style.display='none';
+  }
+  var secs=Object.create(null);
+  for(i=0;i<D.rows.length;i++) if(D.rows[i].s) secs[D.rows[i].s]=1;
+  var names=Object.keys(secs).sort(), s='<option value='+Q+Q+'>All sections</option>';
+  for(i=0;i<names.length;i++) s+='<option>'+esc(names[i])+'</option>';
+  el('c_sec').innerHTML=s;
+  var fds=(D.meta&&D.meta.fdims)?D.meta.fdims:[];
+  if(fds.length){
+    var Q4=String.fromCharCode(34), fo='<option value='+Q4+Q4+'>None</option>';
+    for(i=0;i<fds.length;i++) fo+='<option>'+esc(fds[i].v)+'</option>';
+    el('c_fd').innerHTML=fo;
+    fvOptions();
+  } else {
+    el('ctl_fd').style.display='none';
+    el('ctl_fv').style.display='none';
+  }
+  el('c_fd').addEventListener('change',function(){ fvOptions(); if(el('c_fd').value) el('c_ist').value=''; renderAll(); });
+  el('c_ist').addEventListener('change',function(){ if(el('c_ist').value){ el('c_fd').value=''; fvOptions(); } renderAll(); });
+  var ids=['c_q','c_sec','c_st','c_prob','c_minsh','c_sort','c_fv'];
+  for(i=0;i<ids.length;i++){
+    el(ids[i]).addEventListener('change',renderAll);
+    el(ids[i]).addEventListener('input',renderAll);
+  }
+  if(D.meta&&D.meta.nids<D.meta.nobs){
+    el('x_repeat').textContent='interview__id repeats in this file: '+fc(D.meta.nobs)+' records, '+fc(D.meta.nids)+' interviews. Every count on this page is a number of records, not of interviews. A roster file has one record per roster item, and a question merged into it from the main file is counted once per item. To count interviews, run the check on the main export file.';
+    el('x_repeat').style.display='';
+  }
+  initDqSections();
+  renderAll();
+}
+function compactView(id){var all=document.querySelectorAll('.sblock'),i;for(i=0;i<all.length;i++){var on=all[i].id===id;all[i].hidden=!on;if(on){var st=secState[id]||(secState[id]={open:true,sev:''});st.open=true;secApply(id);}}var cs=document.querySelectorAll('.chipx');for(i=0;i<cs.length;i++){var on=cs[i].getAttribute('data-sec')===id;cs[i].classList.toggle('active',on);if(on)cs[i].setAttribute('aria-current','page');else cs[i].removeAttribute('aria-current');}var r=document.getElementById('sk_resolved');if(id==='s_res'&&r&&r.parentNode.tagName==='DETAILS')r.parentNode.open=true;}
+function initCompactViews(){document.body.classList.add('compact-sections');var style=document.createElement('style');style.textContent='[hidden]{display:none!important}.compact-sections .chiputil,.compact-sections .shead .chev{display:none}.compact-sections .chipx.active{background:#002244;color:#fff}.compact-sections .wrap{max-width:1480px}.compact-sections .sblock{overflow:visible}.compact-sections .table-x{overflow-x:auto}.compact-sections .shead{cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #1675b8;outline-offset:3px}.compact-sections .how,.compact-sections .legend2{font-size:12px;padding:8px 12px}.compact-sections .case{overflow-wrap:anywhere}.compact-sections .case-selected{outline:3px solid #1675b8;outline-offset:2px}@media(max-width:640px){.compact-sections .wrap{padding:10px 12px}.compact-sections .c1{margin-right:0}.compact-sections .verdict{position:static}}';document.head.appendChild(style);var tables=document.querySelectorAll('table');for(var ti=0;ti<tables.length;ti++){if(tables[ti].closest('.table-x,.hv-tablewrap'))continue;var tx=document.createElement('div');tx.className='table-x';tables[ti].parentNode.insertBefore(tx,tables[ti]);tx.appendChild(tables[ti]);}var labels=document.querySelectorAll('label');for(var i=0;i<labels.length;i++){var c=labels[i].parentNode.querySelector('input,select');if(c&&c.id&&!labels[i].htmlFor)labels[i].htmlFor=c.id;}}
+initCompactViews();
+init();
+compactView('s_list');
+}
+
+</script></body></html>

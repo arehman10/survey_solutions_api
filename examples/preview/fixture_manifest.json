@@ -1,0 +1,23 @@
+{
+  "source_sha256": "9ac0ee4847ccbad10288cc45a6d9f48a774838bad46bc8ffbeafcc7ab3962b59",
+  "source_file": "suso.ado",
+  "fixture_type": "SYNTHETIC ILLUSTRATION; SOURCE-TEMPLATE PREVIEW, NOT STATA EXECUTION",
+  "rows": 18,
+  "actors": 3,
+  "notes": [
+    "HTML, CSS, JavaScript and removal-card expressions are read from the specified ADO source using program/marker boundaries.",
+    "Dashboard payload numbers are illustrative. No survey data were loaded and no Stata statistical calculations ran.",
+    "examples/example.do regenerates a report from the separately provided synthetic raw fixtures in licensed Stata; its numbers may differ from this template preview.",
+    "No external server is configured; Headquarters links appear in real reports when configured.",
+    "Load examples/synthetic/paradata.tab into the event-history control to try local raw-file reading."
+  ],
+  "files": {
+    "behaviour.html": "9fb90d5cc412f11bb65e228f0fd078ee8f1c658e5ee0df1c63d5a04e1b9fe065",
+    "dataqc.html": "264ca1405ffe1caa63a1b7d05492ff8d5b93cf593090e0a4e8b154d52d9992f1",
+    "filter-search-example.html": "b2d5e944a9f7b591cd2919bc8b3cda149192c9f8084514bef8865c0f1b2a84af",
+    "history-timing-example.html": "db7633c288e8eafe994c4503d7f4589dc91eb37717cccc27cfd079474b92d536",
+    "paradata-example.html": "d9e7d052f21f8eb9286c65e9d27148ab2b274df74bc081a8a712f5fa153fd194",
+    "section-timing-example.html": "b5a2125ae10ce6be1cbd498c3c3a113de37713fdd2e02f0e51761fd86f1688db",
+    "skips.html": "6fc4116faefe262551eec038e3d7567f35fc2d380051db109b866d64da044ec3"
+  }
+}
