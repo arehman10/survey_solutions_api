@@ -10,3 +10,4 @@
 - [Troubleshooting](Troubleshooting.md)
 - [What changed](../CHANGELOG_LOCAL.md)
 - [Exact methods](../METHODS_v1.8.0.md)
+- [Append versions: rules and tests](../APPEND_VERSIONS_QA.md)

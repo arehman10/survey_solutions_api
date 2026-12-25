@@ -2,7 +2,7 @@
 
 # Exports and backups
 
-This guide covers the public export and backup workflows in **suso 1.8.0**, based on [suso.ado](../suso.ado), [installed help](../suso.sthlp), and the local regression tests. Export downloads and extraction leave the active Stata dataset in place; `export list` replaces it with the job list. `backup` temporarily loads API lists and restores the starting dataset on its normal completion path.
+This guide covers the public export and backup workflows in **suso 1.9.0**, based on [suso.ado](../suso.ado), [installed help](../suso.sthlp), and the local regression tests. Export downloads and extraction leave the active Stata dataset in place; `export list` replaces it with the job list. `backup` temporarily loads API lists and restores the starting dataset on its normal completion path.
 
 ## Choose a workflow
 
@@ -10,6 +10,8 @@ This guide covers the public export and backup workflows in **suso 1.8.0**, base
 | --- | --- |
 | Retain control of a long-running server job | `export start`, save its job ID, then `export status` and `export download` |
 | Start, wait, download, and optionally extract in one call | `export get` |
+| Export every version of a questionnaire and append them | [`export get, versions()`](#append-several-versions-of-one-questionnaire) |
+| Append exports of several versions that are already on your disk | `export append, files(...) appendto(...)` |
 | Download an already completed job again | `export download, id(...) saving(...)` |
 | Extract an existing ZIP without contacting the server | `export extract, file(...)` |
 | Archive questionnaire documents, exports, and selected workspace lists | `backup, dir(...)` |
@@ -121,6 +123,80 @@ The preparation budget is separate from `conntimeout()` and `readtimeout()`. An 
 On a completed job with an explicit false file flag, `get` succeeds with `r(status)="NoFile"`, empty `r(saved)`, and `r(download_seconds)=0`. It does not create a ZIP or extract anything. This is a possible result of the selected type/filter, not a download failure.
 
 On success with a file, `r(status)="Completed"`. `r(prepare_seconds)` measures preparation and status checking; `r(download_seconds)` measures transfer/verification; optional `r(unzip_seconds)` measures local extraction. These values are separate stages, not percentages.
+
+## Append several versions of one questionnaire
+
+When a questionnaire was changed during fieldwork, the server exports each version separately. `versions()` exports them and appends them in one step:
+
+```stata
+suso export get, type(STATA) versions(all) saving("C:/survey/hh.zip") clear
+tabulate questionnaire__version
+```
+
+`versions(all)` takes every version on the server; `versions(2 4)` or `versions(2/5)` names them. The files are:
+
+| File or folder | Content |
+| --- | --- |
+| `hh_v1.zip`, `hh_v2.zip`, ... | The archive of each version, unchanged |
+| `hh_v1/`, `hh_v2/`, ... | Its extracted files |
+| `hh_appended/` | One main file, one file for each roster and system file, with the rows of all versions. `appendto()` chooses another folder. |
+| `hh_appended/append__report.dta` | Every difference between the versions, and what suso did |
+
+Each appended file has the variable `questionnaire__version`. Without `clear` the data in memory stay as they are. `replace` allows the archives and appended files of an earlier run to be replaced. When a version has no interviews this time, its old archive stays, and the command names it. `versions()` works with `type(STATA)` only, and takes the place of `qver()`.
+
+For archives that you already have, use `export append`. It needs no server:
+
+```stata
+suso export append, files("C:/survey/hh_1.zip" "C:/survey/hh_2.zip") versions(1 2) ///
+    appendto("C:/survey/both") clear
+```
+
+`files()` takes ZIP files or folders with the extracted files. A ZIP file is unpacked into the folder with its name, beside it. Files there with the same names are replaced, and a copy is kept below `.suso-backups`. If you corrected files in that folder, give the folder and not the ZIP file.
+
+The version of each comes from `export__info.json` in the export or from its name (`hh_2_STATA_All.zip`, `hh_v2.zip`); give `versions()` when neither says it. Numbers that contradict `export__info.json` stop the command. When suso extracted several archives into one folder, only the `.dta` files of the last one are used, and the others are named.
+
+### What happens when versions differ
+
+Stata's own `append` keeps the first value label it meets, so a code that changed its meaning is silently shown with the wrong text. suso compares the versions first, with these rules:
+
+| Difference | Result | In the report |
+| --- | --- | --- |
+| A question is only in some versions | Kept; missing (or empty text) for the other versions | note |
+| Only versions without rows in the file have the question | Left out: nobody has answered it yet | note |
+| A code has another meaning, and interviews of both versions use it | The code stays; the value label shows both meanings: `Mobile money [v2] / Other [v1]` | **check** |
+| A code has another text, but only one of the versions has answers with it | The label has the text of that version. A plain number stays a number: it never takes the option text of another version. | note |
+| The same answer has another code, and interviews of both versions have it | Codes stay; the labels become `No [v2]` and `No [v1]` | **check** |
+| The same, but only one of the versions has the answer | Codes and labels stay | note |
+| Number in one version, text in another | Text in all versions; codes become option texts, unanswered is `##N/A##` | **check** |
+| The same, but only one of the versions has answers | The type of that version | note |
+| Date in one version, date and time in another | Date and time; a date alone is at midnight | **check** |
+| Number in one version, answer categories in another | Values stay | **check** |
+| Number in one version, and so far only special values such as -9 or 88 "Refused" in another | Values stay | note |
+| Another option behind a column of a multi-select question, and both versions have answers in it | Values stay; the variable label ends with `[differs by version]` | **check** |
+| The same, but only one of the versions has answers in the column | The variable label shows the option of that version | note |
+| The same option in another column | Values stay | **check** |
+| Ordered in one version, unordered in another | Values stay (ranks, or 0 and 1) | **check** |
+| Single-select or a list of texts in one version, multi-select in another | Both forms stay | **check** |
+| Linked multi-select question in one version, fixed options in another | Values stay | **check** |
+| Combobox with several answers in one version (its columns hold the codes), one column for each option in another | Values stay | **check** |
+| A question moved to another roster or to the main file | It stays in both files | **check** |
+| A roster has another name but the same questions | Both files stay, with one line for the roster. If it was only renamed, give its `__id` the same name and append the two files. | **check** |
+| A roster has rows of interviews that the main file of its version does not have | The rows stay; the file is probably from another version | **check** |
+| A roster is nested in another way | All row identifiers stay | **check** |
+| Question text, option list, main file name, a file only in some versions | The newest version names it | note |
+
+Texts that differ only in capital letters, in the number of spaces between words, in the kind of quotation marks or dashes, or in final marks such as `.`, `:` or `?` count as equal. "Self-employed" and "Self employed" are different texts. Files are matched by name; the main file is recognised by its content, because its name can change. The newest version that has rows in a file decides its order, labels and formats, and rows stand in the order of the versions.
+
+The same `interview__id` in two versions stops the command with r(459) and nothing is written, because these interviews would count twice.
+
+Read the rows marked `check` before you analyse the data:
+
+```stata
+use "C:/survey/hh_appended/append__report.dta", clear
+list file variable versions detail action if level=="check"
+```
+
+**Limits.** The appending of versions was tested with made-up exports and a mock server, not yet with a real export or on a real server. The export holds only the first 80 characters of a question text, and of the text with the option for a multi-select column. A change after that cannot be seen: the note `cut labels` names the multi-select questions where this can happen. Neither can suso see a question that means something else under the same name, type and text. The [record of this version](../APPEND_VERSIONS_QA.md) has the exact rules and the tests.
 
 ## Extract an archive locally
 
@@ -266,6 +342,8 @@ Capture results immediately after success, before another r-class command. Serve
 | `export get` with no file | Numeric `r(jobid)`, `r(prepare_seconds)`, `r(download_seconds)=0`; local `r(status)="NoFile"` and empty `r(saved)`. No download/extraction metadata is promised on this branch. |
 | `get`/`download` with extraction | Additionally local `r(unzipdir)`, `r(manifest)`, `r(unzip_backup)`; numeric `r(unzipped)`, `r(unzip_bytes)`, `r(unzip_seconds)`. |
 | `export extract` | The same extraction values, plus numeric `r(nfiles)` and local `r(archive)` containing the supplied archive path. |
+| `export append`, and `export get` with `versions()` | Local `r(main)` (the appended main file), `r(dir)`, `r(files)`, `r(report)`, `r(versions)`, `r(empty)` (versions without interviews); numeric `r(n_versions)`, `r(n_files)`, `r(n_interviews)`, `r(n_conflicts)` (rows marked check), `r(n_notes)`. |
+| `export get` with `versions()`, in addition | Local `r(status)`, `r(archives)`, and `r(nofile)` (versions left out because nothing matched). |
 | `backup` | The counts and paths defined in [Scope and completion](#scope-and-completion). |
 
 `r(backup)` refers to the prior **downloaded file**; `r(unzip_backup)` refers to **extraction replacement/recovery files**. An empty backup path means that operation did not report a previous-file backup. Downloaded/extracted output paths are resolved paths; the backup wrapper's root/run paths may retain a relative form when `dir()` was relative.

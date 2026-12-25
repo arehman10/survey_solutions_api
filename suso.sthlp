@@ -104,6 +104,11 @@ unpacks it. All interviews are included; add
 exports, add {cmd:unzipw("archive_password")}. See
 {help suso##export:Exports}.{p_end}
 
+{pstd}
+When the questionnaire has several versions, leave out {opt unzipto()} and add
+{cmd:versions(all)}. suso then appends them; see
+{help suso##export_versions:several versions}.{p_end}
+
 {dlgtab:4. Open the data}
 
 {pstd}
@@ -151,6 +156,8 @@ Click a command for its options, stored results and an example.{p_end}
 
 {synopt:{bf:Exports and backup}}{p_end}
 {synopt:{help suso##export_get:export get}}start, wait, download and unpack in one step{p_end}
+{synopt:{help suso##export_versions:export get, versions()}}the same for several versions, appended{p_end}
+{synopt:{help suso##export_append:export append}}append versions that are on your disk{p_end}
 {synopt:{help suso##export_start:export start}}start an export{p_end}
 {synopt:{help suso##export_status:export status}}see how far an export is{p_end}
 {synopt:{help suso##export_download:export download}}download a finished export{p_end}
@@ -547,6 +554,45 @@ seconds that the server needed.{p_end}
 {p 16 16 2}{cmd:saving("C:/survey/approved.zip") ///}{p_end}
 {p 16 16 2}{cmd:istatus(ApprovedBySupervisor) unzip replace}{p_end}
 
+{marker export_versions}{...}
+{p 4 8 2}{cmd:suso export get,} {opt type(STATA)} {opt ver:sions(all|numlist)} {opt saving(file.zip)}
+[{opt append:to(folder)} {opt clear} {opt guid(id)} {opt istatus(status)}
+{opt from(date)} {opt to(date)} {opt meta} {opt nometa} {opt translation(id)}
+{opt unzipw(password)} {opt polls:ecs(#)} {opt jobt:imeout(#)} {opt replace}
+{opt verbose}]{p_end}
+
+{pmore}
+Exports several versions of one questionnaire and {bf:appends} them: one Stata file with the
+interviews of all versions, one file for each roster, and the variable
+{cmd:questionnaire__version} in each file. {opt versions(all)} takes every version that the
+server has; {cmd:versions(2 4)} or {cmd:versions(2/5)} names them. The versions are
+exported one after the other, because the server prepares one version at a time.{p_end}
+
+{phang2}{opt saving(hh.zip)} gives the names: {cmd:hh_v1.zip} and the folder {cmd:hh_v1} for
+version 1, and so on, and {cmd:hh_appended} for the appended files.{p_end}
+{phang2}{opt appendto(folder)} puts the appended files into another folder.{p_end}
+{phang2}{opt clear} opens the appended main file. Without it the data in memory stay.{p_end}
+{phang2}{opt replace} replaces the ZIP files and the appended files of an earlier run. When a
+version has no interviews this time, its old ZIP file stays, and the command names it.{p_end}
+{phang2}The other options are those of {help suso##export_get:export get}. Leave out
+{cmd:qver()} and {cmd:unzipto()}. {cmd:unzip} is not needed: every archive is unpacked.{p_end}
+
+{pmore}
+A version without interviews for your {opt istatus()} and dates is left out and named in
+{cmd:r(nofile)}. When one version fails, nothing is appended. The ZIP files that are already
+on your disk stay, and {help suso##export_append:export append} can use them later.{p_end}
+
+{pmore}
+Stored results: those of {help suso##export_append:export append},
+{cmd:r(status)} ({cmd:Completed} or {cmd:NoFile}), {cmd:r(archives)} and {cmd:r(nofile)}.{p_end}
+
+{p 12 12 2}{cmd:suso export get, type(STATA) versions(all) ///}{p_end}
+{p 16 16 2}{cmd:saving("C:/survey/hh.zip") clear}{p_end}
+{p 12 12 2}{cmd:tabulate questionnaire__version}{p_end}
+
+{pmore}
+See {help suso##append_rules:what happens when versions differ}.{p_end}
+
 {marker zip_password}{...}
 {pstd}
 {bf:Passwords with special characters.} Stata replaces macros in what you type before
@@ -657,6 +703,84 @@ Stored results: {cmd:r(archive)}, {cmd:r(nfiles)}, {cmd:r(unzipdir)},
 
 {p 12 12 2}{cmd:suso export extract, file("C:/survey/data.zip") ///}{p_end}
 {p 16 16 2}{cmd:unzipto("C:/survey/export")}{p_end}
+
+{marker export_append}{...}
+{p 4 8 2}{cmd:suso export append,} {opt file:s(names)} {opt append:to(folder)}
+[{opt ver:sions(numlist)} {opt unzipw(password)} {opt replace} {opt clear}
+{opt verbose}]{p_end}
+
+{pmore}
+Appends exports of several versions that are already on your disk. No server is
+contacted. Use it for archives that you downloaded by hand, one version at a time.{p_end}
+
+{phang2}{opt files(names)} are the STATA exports, one for each version: ZIP files, or folders
+with the unpacked files. Put each name in quotes. A ZIP file is unpacked into the folder with
+its name, beside it. Files there with the same names are replaced, and a copy is kept below
+{cmd:.suso-backups}. If you corrected files in that folder, give the folder and not the ZIP
+file. When suso extracted several archives into one folder, only the files of the last one are
+used, and the others are named.{p_end}
+{phang2}{opt appendto(folder)} is the folder for the appended files. The ZIP files stay as
+they are.{p_end}
+{phang2}{opt versions(numlist)} gives the version of each file, in the order of
+{opt files()}. It is needed only when an export does not say its version, in
+{cmd:export__info.json} or in a name such as {cmd:hh_2_STATA_All.zip} or {cmd:hh_v2.zip}.{p_end}
+{phang2}{opt unzipw(password)} is the password of encrypted files, {opt replace} allows
+appended files of an earlier run to be replaced, and {opt clear} opens the appended main
+file.{p_end}
+
+{pmore}
+Stored results: {cmd:r(main)}, the appended main file; {cmd:r(dir)}, its folder;
+{cmd:r(files)}, the names of all appended files; {cmd:r(report)}, the list of differences;
+{cmd:r(versions)}; {cmd:r(empty)}, versions without interviews; {cmd:r(n_versions)},
+{cmd:r(n_files)}, {cmd:r(n_interviews)}; {cmd:r(n_conflicts)}, the differences that need a
+decision; and {cmd:r(n_notes)}, the others.{p_end}
+
+{p 12 12 2}{cmd:suso export append, ///}{p_end}
+{p 16 16 2}{cmd:files("C:/survey/hh_1.zip" "C:/survey/hh_2.zip") ///}{p_end}
+{p 16 16 2}{cmd:versions(1 2) appendto("C:/survey/both") clear}{p_end}
+
+{marker append_rules}{...}
+{pstd}
+{bf:What happens when versions differ.} No answer is changed without a line in the
+report, and no answer code is ever recoded.{p_end}
+
+{phang2}o {bf:New and removed questions.} Every variable of every version that has rows in the
+file is kept. It is missing, or empty text, for the interviews of a version without it. The
+order, the variable labels and the formats are those of the newest version with rows. A variable
+that only versions without rows have is left out, and the report names it.{p_end}
+{phang2}o {bf:An answer code with a new meaning.} The code stays. When interviews of both
+versions use it, the value label shows both meanings, for example
+{cmd:Mobile money [v2] / Other [v1]}. Plain {helpb append} would show the meaning of one version
+for all. A number that has no option text in its own version never gets the text of another
+version.{p_end}
+{phang2}o {bf:The same answer under another code.} When interviews of both versions have the
+answer, the label says which code belongs to which version, for example {cmd:No [v2]} and
+{cmd:No [v1]}.{p_end}
+{phang2}o {bf:Number in one version, text in another.} The variable is text in all versions;
+answer codes become the option texts. When only one of the versions has answers, its
+type is kept.{p_end}
+{phang2}o {bf:Multi-select questions.} When the option behind a column changed and both versions
+have answers in it, its variable label ends with {cmd:[differs by version]}. When only one version
+has answers, the label shows the option of that version.{p_end}
+{phang2}o {bf:Renamed or moved.} A question that moved to another roster, and a roster with a new
+name, stay in both files. The report names them.{p_end}
+{phang2}o {bf:The same interview in two versions} stops the command with return code
+459. Usually one export was given twice.{p_end}
+
+{pstd}
+{cmd:append__report.dta} in the folder of the appended files lists every difference. Rows with
+{cmd:level} {cmd:check} need your decision before analysis; {cmd:note} is for
+information.{p_end}
+
+{pstd}
+Two things cannot be seen in an export. The first is a question that means something else but has
+the same name, type and text. The second is a change after the first 80 characters of a question
+text. For a multi-select column these 80 characters hold the question text and the option
+together, so behind a long question text the whole option can be hidden. The note {cmd:cut labels}
+in the report names the questions where this can happen.{p_end}
+
+{p 12 12 2}{cmd:use "C:/survey/both/append__report.dta", clear}{p_end}
+{p 12 12 2}{cmd:list file variable kind detail if level=="check"}{p_end}
 
 {marker export_list}{...}
 {p 4 8 2}{cmd:suso export list} [{cmd:,} {opt type(type)} {opt istatus(status)}
@@ -1060,7 +1184,7 @@ candidates in the questionnaire; if it finds none, these checks are left out.{p_
 
 {p 12 12 2}{cmd:use "C:/survey/events.dta", clear}{p_end}
 {p 12 12 2}{cmd:suso paradata report, qx("C:/survey/questionnaire.html") ///}{p_end}
-{p 16 16 2}{cmd:startvar(a14hmindmy) endvar(a15hmindmy) ///}{p_end}
+{p 16 16 2}{cmd:startvar(start_time) endvar(end_time) ///}{p_end}
 {p 16 16 2}{cmd:saving("C:/survey/behaviour.html") replace}{p_end}
 
 {pstd}

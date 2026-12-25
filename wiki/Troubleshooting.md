@@ -14,7 +14,7 @@ suso version
 suso doctor, strict
 ```
 
-`which suso` identifies the ADO Stata finds. `suso version` reports the frontend version and expected backend. `suso doctor` locates the JAR, calls Java, reports the actual JVM and backend build, and checks compatibility. v1.8.0 expects backend `1.8.0`. Without `strict`, inspect `r(ok)`; `strict` returns error 459 when the check fails.
+`which suso` identifies the ADO Stata finds. `suso version` reports the frontend version and expected backend. `suso doctor` locates the JAR, calls Java, reports the actual JVM and backend build, and checks compatibility. v1.9.0 expects backend `1.8.0`. Without `strict`, inspect `r(ok)`; `strict` returns error 459 when the check fails.
 
 If the JAR is missing, install the matching `suso.ado`, `suso.sthlp`, and `suso.jar`. Only when there is no `suso.jar` on the adopath, select one yourself:
 

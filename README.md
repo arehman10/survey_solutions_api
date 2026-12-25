@@ -6,14 +6,16 @@
 
 Download the repository and open `wiki/index.html` in a browser for the light-theme, offline guide with search, navigation, and copyable Stata examples.
 
-This package is **v1.8.0** (build `2026-12-24-FULLREVIEW`, Java backend **1.8.0**). It is the result of a
-full review of every command. Three things matter most when you update:
+This package is **v1.9.0** (build `2026-12-25-VERSIONS`, Java backend **1.8.0**). New: suso exports all versions of a
+questionnaire and [appends them](wiki/Exports-and-Backups.md#append-several-versions-of-one-questionnaire), with a report of
+what differs. No result of an existing command changed since v1.8.0, which was a full review of every command. Three things matter most when you
+update from v1.7.43 or earlier:
 
 - **Some results change.** Interviewers are compared with a 95 percent range and a test instead of the plain
   share, so the interviewer table has a new order. Clock corrections, pauses that the software added later,
   removals made by the software, unfinished interviews and web interviews are treated differently in the paradata
   checks. `suso paradata check` evaluates many more questions, and questions inside several groups or rosters have
-  all their conditions. The [changelog](CHANGELOG_LOCAL.md) starts with what changes and for whom; the
+  all their conditions. The v1.8.0 part of the [changelog](CHANGELOG_LOCAL.md) starts with what changes and for whom; the
   [methods note](METHODS_v1.8.0.md) gives the exact rules.
 - **The Java file changed.** Type `discard` before `net install`, because Stata holds on to a `suso.jar` that it has
   used. If the old file is still there, suso stops with r(459) before anything is sent and says what to do.
@@ -22,8 +24,9 @@ full review of every command. Three things matter most when you update:
 New for fieldwork: a list of interviews to [check again by phone or visit](wiki/Reports-and-Data-QC.md#back-checks), a fair
 [comparison of interviewers](wiki/Reports-and-Data-QC.md#compare-interviewers) with their workload, and `pausemins()` to count only long pauses.
 
-All tests of this version used made-up data and local mock servers. No real server and no real survey was used yet,
-so check a few results that you know before you rely on it.
+**Version 1.9.0 has not been tested on a real server or with a real export.** All tests used made-up data and local mock
+servers, so check a few results that you know before you rely on it. What was tested for the new part, and its limits, is in
+[APPEND_VERSIONS_QA.md](APPEND_VERSIONS_QA.md).
 
 `suso` is a safety-first Stata command that wraps the World Bank **Survey Solutions**
 REST API. A small Java backend (`suso.jar`) performs the authenticated HTTPS calls
@@ -72,7 +75,7 @@ Stata, open it and install before any other suso command. Then check that both f
 
 ```stata
 which suso
-suso doctor, strict      // ADO 1.8.0-FULLREVIEW, backend 1.8.0
+suso doctor, strict      // ADO 1.9.0-VERSIONS, backend 1.8.0
 ```
 
 If you downloaded this repository, `net install` also works with the `install` folder on your computer:
@@ -113,6 +116,13 @@ suso interview search , status(Completed) updatedfrom(2026-12-01)   // faster, m
 suso interview count                             // interviews by status; keeps your data
 suso export get , type(STATA) saving("survey.zip") unzipto("data") replace   // start, wait, download, extract
 suso interview reject , id(<uuid>) comment("Please check the GPS point again")
+```
+
+When the questionnaire has several versions, one command exports and appends them:
+
+```stata
+suso export get , type(STATA) versions(all) saving("hh.zip") clear                  // hh_appended/ has the files and a report
+suso export append , files("hh_v1.zip" "hh_v2.zip") appendto("both") clear          // the same with archives you already have
 ```
 
 An export can also be run in steps. Keep the job number in a local, because the next command replaces `r()`:
@@ -295,7 +305,7 @@ binary and is not a source rebuild.
 
 If `suso` supports your research or fieldwork, please cite it:
 
-> Rehman, A. U. (2026). *suso: A Survey Solutions API client for Stata* (v1.8.0)
+> Rehman, A. U. (2026). *suso: A Survey Solutions API client for Stata* (v1.9.0)
 > \[Computer software]. https://github.com/arehman10/survey_solutions_api
 
 ## Contributing

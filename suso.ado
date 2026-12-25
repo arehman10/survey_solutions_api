@@ -1,3 +1,4 @@
+*! suso v1.9.0 build 2026-12-25-VERSIONS  (append the exports of several versions of one questionnaire: suso export get, versions() and suso export append)
 *! suso v1.8.0 build 2026-12-24-FULLREVIEW  (full review: data safety, server text, exact variable names, new QC evidence, faster reports; see CHANGELOG_LOCAL.md)
 *! suso v1.7.43 build 2026-10-03-SIGNALS  (reading-time speed, worked-backwards section order, GPS checks, headed evidence panel)
 *! suso v1.7.41 build 2026-09-30-REVIEWORDER  (review dates, first-answer question order, filters and history navigation)
@@ -1022,7 +1023,7 @@ end
 
 program _suso_about, rclass
     di as txt _n "{hline 66}"
-    di as txt "  suso  v1.8.0 (build 2026-12-24-FULLREVIEW)  —  Survey Solutions REST API client for Stata"
+    di as txt "  suso  v1.9.0 (build 2026-12-25-VERSIONS)  —  Survey Solutions REST API client for Stata"
     di as txt "{hline 66}"
     di as txt "  Author       : Attique Ur Rehman, Economist, The World Bank"
     di as txt "                 Development Economics (DEC) · Enterprise Surveys"
@@ -1032,8 +1033,8 @@ program _suso_about, rclass
     di as txt "  Java backend : suso.jar (requires a Java 11+ runtime)"
     di as txt "  Help         : {help suso}        Diagnostics: {stata suso doctor:suso doctor}"
     di as txt "{hline 66}"
-    return local version "1.8.0"
-    return local build "2026-12-24-FULLREVIEW"
+    return local version "1.9.0"
+    return local build "2026-12-25-VERSIONS"
     return local expected_backend "1.8.0"
 end
 
@@ -1050,7 +1051,7 @@ program _suso_doctor, rclass
     di as txt "suso doctor — environment check"
     di as txt "{hline 62}"
     di as txt "Stata"
-    di as txt "  ado code build : " as res "1.8.0-FULLREVIEW"
+    di as txt "  ado code build : " as res "1.9.0-VERSIONS"
     di as txt "  version       : " as res cond(c(MP),"MP",cond(c(SE),"SE",c(flavor))) " `c(stata_version)'"
     di as txt "  sysdir PLUS   : " as res "`c(sysdir_plus)'"
     di as txt "  sysdir PERSON : " as res "`c(sysdir_personal)'"
@@ -1101,7 +1102,7 @@ program _suso_doctor, rclass
     }
     _suso_showconfig
     return scalar ok = `ok'
-    return local ado_build "1.8.0-FULLREVIEW"
+    return local ado_build "1.9.0-VERSIONS"
     return local backend_build "`backend'"
     return local java_version "`javaver'"
     return local jar_asked  : copy global SUSO_JAR
@@ -1253,22 +1254,10 @@ program _suso_unzip, rclass
     _suso_jar
     * The JVM's working directory differs from Stata's on Windows. Resolve
     * both paths before crossing the bridge, including an explicit unzipto().
-    foreach pathopt in file dir {
-        if `"``pathopt''"'!="" {
-            local resolved = subinstr(`"``pathopt''"', "\", "/", .)
-            if substr(`"`resolved'"',2,1)!=":" & substr(`"`resolved'"',1,1)!="/" {
-                local resolved `"`c(pwd)'/`resolved'"'
-            }
-            local `pathopt' `"`resolved'"'
-        }
-    }
+    mata: st_local("file", _suso_apfull(st_local("file")))
+    mata: st_local("dir",  _suso_apfull(st_local("dir")))
     * default destination: a folder named after the archive, beside it
-    if `"`dir'"' == "" {
-        * Only a dot in the file name itself starts an extension, not one in a folder.
-        local k = strrpos(`"`file'"', ".")
-        if `k' > strrpos(`"`file'"', "/")+1 local dir = substr(`"`file'"', 1, `k'-1)
-        else                                local dir `"`file'_extracted"'
-    }
+    if `: length local dir'==0 mata: st_local("dir", _suso_apbeside(st_local("file")))
     mata: st_global("SUSO_ZIP_FILE", st_local("file"))
     mata: st_global("SUSO_ZIP_DIR",  st_local("dir"))
     mata: st_global("SUSO_ZIP_PWD",  st_local("pwd"))
@@ -5385,18 +5374,18 @@ program _suso_export, rclass
         * Offline recovery of any downloaded export: no server call and no
         * import. Preserve its original archive and the active Stata dataset.
         syntax , FILE(string) [ UNZIPto(string) UNZIPW(string) ]
-        capture confirm file `"`file'"'
+        capture confirm file `"`macval(file)'"'
         if _rc {
-            di as err `"suso export extract: archive not found: `file'"'
+            di as err `"suso export extract: archive not found: `macval(file)'"'
             exit 601
         }
         if `: length local unzipw'==0 mata: st_local("unzipw", st_global("SUSO_EXPORTPWD"))
         local unzip_started = clock("`c(current_date)' `c(current_time)'", "DMYhms")
-        _suso_unzip , file(`"`file'"') dir(`"`unzipto'"') pwd(`"`macval(unzipw)'"')
+        _suso_unzip , file(`"`macval(file)'"') dir(`"`macval(unzipto)'"') pwd(`"`macval(unzipw)'"')
         local unzipped = r(nfiles)
         return add
         return scalar unzipped = `unzipped'
-        return local archive `"`file'"'
+        return local archive `"`macval(file)'"'
         local unzip_seconds = max(0, (clock("`c(current_date)' `c(current_time)'", "DMYhms")-`unzip_started')/1000)
         return scalar unzip_seconds = `unzip_seconds'
         di as txt "suso: local extraction took " as res "`unzip_seconds's" as txt "; no download was requested."
@@ -5492,9 +5481,23 @@ program _suso_export, rclass
         exit
     }
 
+    if "`verb'"=="append" {
+        _suso_export_append `macval(0)'
+        return add
+        exit
+    }
+
     if "`verb'"=="get" {
         * one-shot convenience: start -> poll -> download [-> unzip]
         local original0 : copy local 0
+        * versions(): the same for several versions, and then one append.
+        syntax [, VERsions(string) *]
+        local 0 : copy local original0
+        if `"`versions'"'!="" {
+            _suso_export_versions `macval(0)'
+            return add
+            exit
+        }
         syntax [, NOMETA *]
         local requested_nometa "`nometa'"
         local 0 : copy local original0
@@ -10674,7 +10677,7 @@ program _suso_para_skips, rclass
             quietly file open `mf' using `"`messages'"', write replace text
             local mh 1
             file write `mf' "PARADATA SKIP/REMOVAL REVIEW" _n
-            file write `mf' "Generated `c(current_date)' `c(current_time)' by suso paradata skips (suso v1.8.0)" _n
+            file write `mf' "Generated `c(current_date)' `c(current_time)' by suso paradata skips (suso v1.9.0)" _n
             file write `mf' "Definition: every consecutive same-actor AnswerRemoved history is inventoried; cascade(`cascade')/window(`window') marks the compact-priority subset." _n
             file write `mf' "`nhist' histories and `nremevents' raw role-scoped event(s); `ncasc' compact histories / `nwiped' compact events; `noutsideevents' outside-pattern events; `naffectedqall' question-history units." _n
             file write `mf' "Loaded all-role raw total: `nraw_allroles_global'; current role-scope raw total: `nraw_role_global'." _n
@@ -11034,7 +11037,7 @@ program _suso_para_skips, rclass
             file write `hf' `"<div class='sblock' id='s_res'><button class='shead' type='button' aria-expanded='false'><h2>Resolved history - no action</h2><span class='pillc' id='p_res' style='display:none'></span><span class='sfind' id='f_res'></span><span class='chev'>&#9654;</span></button><div class='sbody'>"' _n
             file write `hf' `"<details><summary id="sk_resolved_summary" style="cursor:pointer;font-size:13px;color:#555;padding:6px 0"></summary><div id="sk_resolved"></div></details><div id="sk_resolved_more" class="meta"></div>"' _n
             file write `hf' `"</div></div>"' _n
-            file write `hf' `"<div class="foot">Produced by suso paradata skips (suso v1.8.0). Exhaustive histories are audit inventory; compact classification is a prioritization signal, not proof of misconduct. Actor ownership is the actor who emitted the AnswerRemoved run. Current/final status uses data() when supplied, otherwise paradata workflow history.</div>"' _n
+            file write `hf' `"<div class="foot">Produced by suso paradata skips (suso v1.9.0). Exhaustive histories are audit inventory; compact classification is a prioritization signal, not proof of misconduct. Actor ownership is the actor who emitted the AnswerRemoved run. Current/final status uses data() when supplied, otherwise paradata workflow history.</div>"' _n
             file write `hf' `"</div><script>"' _n
             file write `hf' `"var SK={meta:{allRole:`nraw_allroles_global',role:`nraw_role_global',globalHistories:`nhist_global',globalCompact:`ncasc_global',globalCompactEvents:`ncompactevents_global'},cases:["' _n
             quietly use `"`DET2'"', clear
@@ -16058,7 +16061,7 @@ file write `fh' `"#t_league .lrange{white-space:nowrap}.lnote{display:block;font
     if `"`eventnote'"'!="" file write `fh' `"<p class="note" id="event_quality_notice">`eventnote'</p>"' _n
     local veline ""
     if `hasve' local veline " Open validation errors count the questions whose last validity event is a failure."
-    file write `fh' `"<div class="foot"><b>Method.</b> Timing uses `rnesc'. Full-stream lifecycle, session, actor, resubmission, overlap and post-completion metrics are derived before any vars() question scope is applied. Initial CAPI preload AnswerSet events and non-interviewer roles are excluded from field behaviour. First-pass timing stops at the first interviewer completion; later correction work is retained separately. Active time sums ordinary within-session inter-event gaps, leaves out gaps longer than `gapmins' minutes, and contributes zero across pauses, workflow boundaries, actor handoffs and inferred long-gap session boundaries. Answer speed preserves milliseconds and is the gap preceding each newly reached question instance within the same actor and session; repeat taps are excluded. Peer speed compares the time each interviewer used with the median time of the other interviewers on the same questions; the interviewer's own answers are left out, a question needs at least 10 timed answers from at least 2 other interviewers, and an interview with fewer than 10 such questions is not assessed. Shared-minute overlap is based on the same actor recording answer events in two interviews in a UTC-minute bucket; it retains actor, minute and counterpart as a screening trace and is not proof of simultaneity. Night and field dates use device-local time; missing, changing or atypical offsets are disclosed and unreliable timing flags are suppressed. Pure CAWI and mixed-mode histories suppress interviewer timing signals. Duration outliers use robust median/MAD z-scores on first-pass active time.`veline' Records with no interviewer activity (`nuntouchedc' of `nintsc' here, typically API-preloaded grid points) are excluded from behaviour figures. Reading speed (R) compares each first-pass answer to a read-aloud question of 8 or more readable words with the time needed to read it at 3.5 words per second and with the fastest 5% of other interviewers on that question; it needs qx() and is not assessed for scripts written without word spaces. Worked backwards splits first answers into parts at each jump back to an earlier question and flags 3 or more parts in a row, each jump back landing earlier. GPS checks embed derived distances, times and speeds only, never coordinates: impossible travel above 100 km/h net of reported accuracy between one interviewer's consecutive captures, and repeated locations within 20 m captured 12 or more hours apart. Flags are screening signals for review, never evidence of fabrication by themselves.<br><b>Produced by</b> suso paradata report (suso v1.8.0) on `now'. Thresholds shown in the control panel are live and local to this page.</div>"' _n
+    file write `fh' `"<div class="foot"><b>Method.</b> Timing uses `rnesc'. Full-stream lifecycle, session, actor, resubmission, overlap and post-completion metrics are derived before any vars() question scope is applied. Initial CAPI preload AnswerSet events and non-interviewer roles are excluded from field behaviour. First-pass timing stops at the first interviewer completion; later correction work is retained separately. Active time sums ordinary within-session inter-event gaps, leaves out gaps longer than `gapmins' minutes, and contributes zero across pauses, workflow boundaries, actor handoffs and inferred long-gap session boundaries. Answer speed preserves milliseconds and is the gap preceding each newly reached question instance within the same actor and session; repeat taps are excluded. Peer speed compares the time each interviewer used with the median time of the other interviewers on the same questions; the interviewer's own answers are left out, a question needs at least 10 timed answers from at least 2 other interviewers, and an interview with fewer than 10 such questions is not assessed. Shared-minute overlap is based on the same actor recording answer events in two interviews in a UTC-minute bucket; it retains actor, minute and counterpart as a screening trace and is not proof of simultaneity. Night and field dates use device-local time; missing, changing or atypical offsets are disclosed and unreliable timing flags are suppressed. Pure CAWI and mixed-mode histories suppress interviewer timing signals. Duration outliers use robust median/MAD z-scores on first-pass active time.`veline' Records with no interviewer activity (`nuntouchedc' of `nintsc' here, typically API-preloaded grid points) are excluded from behaviour figures. Reading speed (R) compares each first-pass answer to a read-aloud question of 8 or more readable words with the time needed to read it at 3.5 words per second and with the fastest 5% of other interviewers on that question; it needs qx() and is not assessed for scripts written without word spaces. Worked backwards splits first answers into parts at each jump back to an earlier question and flags 3 or more parts in a row, each jump back landing earlier. GPS checks embed derived distances, times and speeds only, never coordinates: impossible travel above 100 km/h net of reported accuracy between one interviewer's consecutive captures, and repeated locations within 20 m captured 12 or more hours apart. Flags are screening signals for review, never evidence of fabrication by themselves.<br><b>Produced by</b> suso paradata report (suso v1.9.0) on `now'. Thresholds shown in the control panel are live and local to this page.</div>"' _n
     file write `fh' `"</div>"' _n
 
     _suso_para_labels_js `fh'
@@ -17202,7 +17205,7 @@ program _suso_para_check, rclass
     file write `hf' `"<div class="note">Click any row for the question text, its skip condition, and the offending values. <span id="l_more"></span></div>"' _n
     file write `hf' `"<div id="list"></div>"' _n
     file write `hf' `"</div></div>"' _n
-    file write `hf' `"<div class="foot"><b>Method.</b> Enabling conditions from the questionnaire HTML are translated to tri-state Stata expressions (true / false / unknown). OR uses max() and AND uses min(), so true OR unknown stays true and false AND unknown stays false; only the unresolved final gate is excluded as undetermined. Missing codes normalised: `misscodes' and the ##N/A## string sentinel. Conditions that cannot be translated are not evaluable: they are never guessed and never counted as problems. Multi-select, list and GPS questions are read through their export columns. The export marks an asked but unanswered question with -999999999 or ##N/A## and leaves a question that was not asked empty; that evidence is compared with the logic for information only.<br><b>Cut-offs.</b> The counts use none. Display limits are conventions chosen by this package, not published standards: the nonresponse chart shows questions with 10 or more enabled records, charts show 15 bars, the question list shows 250 rows, and filters() takes 20 values per variable and 40 in all. Produced by suso paradata check (suso v1.8.0) on `now'.</div>"' _n
+    file write `hf' `"<div class="foot"><b>Method.</b> Enabling conditions from the questionnaire HTML are translated to tri-state Stata expressions (true / false / unknown). OR uses max() and AND uses min(), so true OR unknown stays true and false AND unknown stays false; only the unresolved final gate is excluded as undetermined. Missing codes normalised: `misscodes' and the ##N/A## string sentinel. Conditions that cannot be translated are not evaluable: they are never guessed and never counted as problems. Multi-select, list and GPS questions are read through their export columns. The export marks an asked but unanswered question with -999999999 or ##N/A## and leaves a question that was not asked empty; that evidence is compared with the logic for information only.<br><b>Cut-offs.</b> The counts use none. Display limits are conventions chosen by this package, not published standards: the nonresponse chart shows questions with 10 or more enabled records, charts show 15 bars, the question list shows 250 rows, and filters() takes 20 values per variable and 40 in all. Produced by suso paradata check (suso v1.9.0) on `now'.</div>"' _n
     file write `hf' `"</div><script>"' _n
     file write `hf' `"var D={"meta":{"nobs":`nobs',"nids":`nids',"marks":`marks',"statuses":[`jmeta'],"fdims":[`jfdims']},"rows":["' _n
     forvalues i = 1/`nq' {
@@ -17760,7 +17763,7 @@ program _suso_para_suite, rclass
         exit 2000
     }
     di as txt "suso paradata: building the QC suite ..."
-    di as txt "  code build: 1.8.0-FULLREVIEW"
+    di as txt "  code build: 1.9.0-VERSIONS"
     tempfile EVX T1 T2 T3
     * The events travel through a temporary file; keep the caller's file name.
     mata: st_local("userfn", st_global("S_FN"))
@@ -17892,6 +17895,340 @@ program _suso_para_suite, rclass
 end
 
 *===============================================================================
+* Append the exports of several versions of one questionnaire
+*===============================================================================
+* The output folder may hold .dta files only when replace is given.
+program _suso_append_out
+    version 14.2
+    syntax , DIR(string) [ replace ]
+    mata: st_local("isfile", strofreal(fileexists(st_local("dir")) & !direxists(st_local("dir"))))
+    if `isfile' {
+        di as err `"suso export: appendto() is a file: `macval(dir)'. Give a folder."'
+        exit 602
+    }
+    if "`replace'"!="" exit
+    mata: st_local("holds", strofreal(_suso_apholds(st_local("dir"))))
+    if `holds' {
+        di as err `"suso export: the folder `macval(dir)' already has .dta files. Use -replace-, or another folder in appendto()."'
+        exit 602
+    }
+end
+
+* The common last step: SUSO_APSRC names the exports (see _suso_aprun).
+program _suso_append_run, rclass
+    version 14.2
+    syntax , DIR(string) [ replace ]
+    capture noisily mata: _suso_aprun("dir", "replace")
+    local rc = _rc
+    capture mata: rmexternal("SUSO_APSRC")
+    if `rc' exit `rc'
+    foreach x in dir main report files versions empty {
+        return local `x' : copy local ap_`x'
+    }
+    return scalar n_versions   = `ap_nver'
+    return scalar n_files      = `ap_nfiles'
+    return scalar n_interviews = `ap_ninterviews'
+    return scalar n_conflicts  = `ap_ncheck'
+    return scalar n_notes      = `ap_nnote'
+end
+
+* suso export append: archives or extracted folders that are already on this computer.
+program _suso_export_append, rclass
+    version 14.2
+    syntax , FILEs(string asis) APPENDto(string) [ VERsions(string) UNZIPW(string) ///
+        replace CLEAR VERBOSE ]
+    local nf 0
+    local rest : copy local files
+    while `: length local rest'>0 {
+        gettoken one rest : rest
+        local rest = strtrim(`"`macval(rest)'"')
+        if `"`macval(one)'"'=="" continue
+        local ++nf
+        local f`nf' : copy local one
+    }
+    if !`nf' {
+        di as err "suso export append: files() is empty. Give the archive or folder of each version."
+        exit 198
+    }
+    if "`versions'"!="" {
+        local versions = subinstr("`versions'", ",", " ", .)
+        capture numlist "`versions'", integer range(>0 <=2147483620)
+        if _rc {
+            di as err "suso export append: versions() must be whole numbers, one for each file, in the order of files()."
+            exit 198
+        }
+        local versions "`r(numlist)'"
+        if `: word count `versions''!=`nf' {
+            di as err "suso export append: versions() has `: word count `versions'' number(s) and files() has `nf' name(s). Give one version for each file."
+            exit 198
+        }
+    }
+    forvalues i=1/`nf' {
+        mata: st_local("isdir`i'", strofreal(direxists(st_local("f`i'"))))
+        if `isdir`i'' continue
+        capture confirm file `"`macval(f`i')'"'
+        if _rc {
+            di as err `"suso export append: not found: `macval(f`i')'"'
+            exit 601
+        }
+    }
+    _suso_append_out , dir(`"`macval(appendto)'"') `replace'
+    if `: length local unzipw'==0 mata: st_local("unzipw", st_global("SUSO_EXPORTPWD"))
+    capture mata: rmexternal("SUSO_APSRC")
+    local seen ""
+    local theid ""
+    forvalues i=1/`nf' {
+        local folder : copy local f`i'
+        local man ""
+        if !`isdir`i'' {
+            _suso_unzip , file(`"`macval(f`i')'"') pwd(`"`macval(unzipw)'"')
+            mata: st_local("folder", st_global("r(unzipdir)"))
+            mata: st_local("man", st_global("r(manifest)"))
+        }
+        else mata: st_local("man", _suso_apman(st_local("folder")))
+        mata: _suso_apident("f`i'", "folder", "man")
+        local v "`ap_v'"
+        if "`versions'"!="" {
+            local v : word `i' of `versions'
+            if "`ap_from'"=="export__info.json" & "`ap_v'"!="`v'" {
+                di as err `"suso export append: `macval(f`i')' is the export of version `ap_v', but versions() says `v'."'
+                di as err "      The numbers in versions() follow the order of files()."
+                exit 459
+            }
+            if "`ap_from'"=="its name" & "`ap_v'"!="`v'" {
+                di as txt `"suso: note: `macval(f`i')' is used as version "' as res "`v'" as txt " (from versions()); its name says " as res "`ap_v'" as txt "."
+            }
+        }
+        if "`v'"=="" {
+            di as err `"suso export append: the version of `macval(f`i')' is not known."'
+            di as err "      Add versions(), with one number for each file in the order of files()."
+            exit 198
+        }
+        local k : list posof "`v'" in seen
+        if `k' {
+            di as err `"suso export append: `macval(f`k')' and `macval(f`i')' are both version `v'. Give each version once."'
+            exit 198
+        }
+        local seen "`seen' `v'"
+        if "`ap_id'"!="" {
+            if "`theid'"!="" & "`ap_id'"!="`theid'" {
+                di as err `"suso export append: `macval(f`i')' belongs to another questionnaire than the files before it."'
+                di as err "      Only versions of one questionnaire can be appended."
+                exit 459
+            }
+            local theid "`ap_id'"
+        }
+        mata: _suso_apadd("`v'", "folder", "man", "f`i'")
+    }
+    preserve
+    _suso_append_run , dir(`"`macval(appendto)'"') `replace'
+    mata: st_local("main", st_global("r(main)"))
+    return add
+    if "`clear'"!="" {
+        restore, not
+        use `"`macval(main)'"', clear
+    }
+end
+
+* suso export get , versions(): one export for each version, then one append.
+program _suso_export_versions, rclass
+    version 14.2
+    local original0 : copy local 0
+    syntax [, NOMETA *]
+    local requested_nometa "`nometa'"
+    local 0 : copy local original0
+    syntax , TYPE(string) SAVING(string) VERsions(string) [ GUID(string) QVER(string) ///
+        ISTATUS(string) FROM(string) TO(string) META NOMETA PARADATAReduced           ///
+        TRANSLATION(string) POLLSecs(integer 10) JOBTimeout(integer 3600) replace     ///
+        UNZIP UNZIPW(string) UNZIPto(string) APPENDto(string) CLEAR VERBOSE ]
+    local nometa "`requested_nometa'"
+    if "`meta'"!="" & "`nometa'"!="" {
+        di as err "suso export: specify only one of meta or nometa."
+        exit 198
+    }
+    _suso_exportnames , type(`type') istatus(`istatus')
+    local type    "`r(type)'"
+    local istatus "`r(istatus)'"
+    if "`type'"!="STATA" | "`paradatareduced'"!="" {
+        di as err "suso export: versions() appends Stata files, so it needs type(STATA). For another type, export"
+        di as err "      each version with qver()."
+        exit 198
+    }
+    if "`qver'"!="" {
+        di as err "suso export: give qver() for one version, or versions() for several, not both."
+        exit 198
+    }
+    if `"`unzipto'"'!="" {
+        di as err "suso export: with versions() each archive is extracted to a folder with its own name."
+        di as err "      Use appendto() for the folder of the appended files."
+        exit 198
+    }
+    local versions = strlower(strtrim(subinstr(`"`versions'"', ",", " ", .)))
+    if `"`versions'"'!="all" {
+        capture numlist `"`versions'"', integer range(>0) sort
+        if _rc {
+            di as err "suso export: versions() must be all, or version numbers such as versions(1 3) or versions(2/5)."
+            exit 198
+        }
+        local versions "`r(numlist)'"
+        local versions : list uniq versions
+    }
+    _suso_gq "`guid'" "1"
+    _suso_needq "`guid'"
+
+    * Names: saving("hh.zip") gives hh_v1.zip, hh_v2.zip and the folder hh_appended.
+    local base = subinstr(`"`macval(saving)'"', "\", "/", .)
+    if lower(substr(`"`macval(base)'"', -4, .))==".zip" local base = substr(`"`macval(base)'"', 1, strlen(`"`macval(base)'"')-4)
+    if inlist(substr(`"`macval(base)'"', -1, 1), "", "/", ":") {
+        di as err `"suso export: saving() needs a file name, for example saving("folder/hh.zip")."'
+        exit 198
+    }
+    if `"`macval(appendto)'"'=="" local appendto `"`macval(base)'_appended"'
+    _suso_append_out , dir(`"`macval(appendto)'"') `replace'
+    if "`versions'"!="all" _suso_append_new "`replace'" `"`macval(base)'"' `versions'
+
+    preserve
+    * Without a page size the server returns only the first 10 versions.
+    mata: suso_pathseg("guid","pguid")
+    quietly _suso_getall , path(/api/v1/questionnaires/`pguid') mode(page) sizeparam(limit) pageparam(offset) ///
+        maxsize(40) arraykey(Questionnaires) key(QuestionnaireId Version) all `verbose'
+    local partial = r(incomplete)
+    local have ""
+    capture confirm variable Version
+    if !_rc & _N>0 {
+        capture confirm numeric variable Version
+        if _rc quietly destring Version, replace
+        quietly levelsof Version, local(have)
+    }
+    if "`partial'"=="1" {
+        * A version that is not in the list would be left out without a word.
+        local missing : list versions - have
+        if "`versions'"=="all" | "`missing'"!="" {
+            di as err "suso export: the list of versions is not complete, so nothing was exported."
+            if "`versions'"!="all" di as err "      Not in the part that was read: version(s) `missing'."
+            di as err "      Run the command again, or raise the limit with suso config, maxrows()."
+            exit 459
+        }
+    }
+    if "`have'"=="" {
+        di as err "suso export: the server has no version of questionnaire `guid' in this workspace."
+        exit 111
+    }
+    if "`versions'"=="all" {
+        local versions "`have'"
+        _suso_append_new "`replace'" `"`macval(base)'"' `versions'
+    }
+    local missing : list versions - have
+    if "`missing'"!="" {
+        di as err "suso export: not on the server: version(s) `missing'. Available: `have'."
+        exit 111
+    }
+    restore, preserve
+    mata: _suso_apearly("appendto", "base", st_local("versions"))
+    local nv : word count `versions'
+    di as txt "suso: " as res "`nv'" as txt " version(s) to export: " as res "`versions'"
+
+    * A password that was typed is needed again with the archives; it is never shown.
+    local typed = `: length local unzipw'>0
+    if !`typed' mata: st_local("unzipw", st_global("SUSO_EXPORTPWD"))
+    capture mata: rmexternal("SUSO_APSRC")
+    local nofile ""
+    local archives ""
+    local namelist ""
+    local k 0
+    local used 0
+    foreach v of local versions {
+        local ++k
+        local zip `"`macval(base)'_v`v'.zip"'
+        di as txt _n "suso: version " as res "`v'" as txt " (`k' of `nv')"
+        capture noisily _suso_export_get , type(STATA) saving(`"`macval(zip)'"') guid(`guid') ///
+            qver(`v') istatus(`istatus') from(`from') to(`to') `meta' `nometa'                ///
+            translation(`translation') pollsecs(`pollsecs') jobtimeout(`jobtimeout') `replace' `verbose'
+        local rc = _rc
+        local what "exported"
+        if !`rc' {
+            if `"`r(status)'"'=="NoFile" {
+                di as txt "suso: version `v' has no export file for this filter; it is left out."
+                mata: st_local("old", strofreal(fileexists(st_local("zip"))))
+                if `old' di as txt `"      `macval(zip)' is from an earlier run. Do not append it to the archives of this run."'
+                local nofile "`nofile' `v'"
+                continue
+            }
+            local unzip_pwd ""
+            capture noisily _suso_unzip , file(`"`r(saved)'"') pwd(`"`macval(unzipw)'"')
+            local rc = _rc
+            local what "extracted"
+        }
+        if `rc' {
+            di as err "suso export: version `v' could not be `what', so nothing was appended."
+            if "`what'"=="extracted" {
+                * With the password the archive can be used; a damaged one cannot.
+                if "`unzip_pwd'"=="1" {
+                    local ++used
+                    local namelist `"`macval(namelist)'`=cond(`used'>1," ","")'"`macval(zip)'""'
+                    local typed 1
+                }
+                else di as err `"      Its archive is on this computer: `macval(zip)'"'
+            }
+            if `used' {
+                di as err "      These archives are on this computer. When you have the archive of every version:"
+                di as err `"          suso export append , files(`macval(namelist)'`=cond(`k'<`nv' | "`unzip_pwd'"!="1"," ...","")') appendto("`macval(appendto)'") `replace'"'
+                if `typed' di as err "      Add unzipw() with the password of the archives."
+            }
+            exit `rc'
+        }
+        mata: st_local("folder", st_global("r(unzipdir)"))
+        mata: st_local("man", st_global("r(manifest)"))
+        local ++used
+        local namelist `"`macval(namelist)'`=cond(`used'>1," ","")'"`macval(zip)'""'
+        mata: _suso_apadd("`v'", "folder", "man", "zip")
+    }
+    return local nofile = strtrim("`nofile'")
+    return local archives `"`macval(namelist)'"'
+    if !`used' {
+        di as txt "suso: no version has data for this filter, so there is nothing to append."
+        if "`clear'"!="" di as txt "      The data in memory were not changed."
+        mata: st_local("holds", strofreal(_suso_apholds(st_local("appendto"))))
+        if `holds' di as txt `"      The files in `macval(appendto)' are from an earlier append."'
+        return local status "NoFile"
+        foreach x in versions files interviews conflicts notes {
+            return scalar n_`x' = 0
+        }
+        exit
+    }
+    capture noisily _suso_append_run , dir(`"`macval(appendto)'"') `replace'
+    local rc = _rc
+    if `rc' {
+        di as err "      The archives and their folders are kept. After you correct the cause, no new download is needed:"
+        di as err `"          suso export append , files(`macval(namelist)') appendto("`macval(appendto)'") `replace'"'
+        if `typed' di as err "      Add unzipw() with the password of the archives."
+        exit `rc'
+    }
+    mata: st_local("main", st_global("r(main)"))
+    return add
+    return local status "Completed"
+    if "`clear'"!="" {
+        restore, not
+        use `"`macval(main)'"', clear
+    }
+end
+
+* The archives of the versions are new files, unless replace is given.
+program _suso_append_new
+    version 14.2
+    gettoken replace 0 : 0
+    gettoken base 0 : 0
+    if "`replace'"!="" exit
+    foreach v of local 0 {
+        mata: st_local("there", strofreal(fileexists(st_local("base")+"_v`v'.zip")))
+        if !`there' continue
+        di as err `"suso: file already exists: `macval(base)'_v`v'.zip.  Use -replace-."'
+        di as err "      To append archives that you already have: suso export append"
+        exit 602
+    }
+end
+
+*===============================================================================
 * examples — copy/paste recipes printed in the Results window
 *===============================================================================
 program _suso_examples
@@ -17931,14 +18268,17 @@ program _suso_examples
     di as txt    `"     suso interview reject  , id(<uuid>) comment("please revisit the GPS point")"'
     di as txt    "     suso interview hqapprove , id(<uuid>)"
     di as txt    `"     suso interview hqreject  , id(<uuid>) comment("see notes")"'
-    di as txt    `"     suso interview commentbyvar , id(<uuid>) variable(d2_sales) comment("confirm units")"'
+    di as txt    `"     suso interview commentbyvar , id(<uuid>) variable(sales) comment("confirm units")"'
 
     di as res _n "  4) EXPORT + DOWNLOAD  (best way to pull large data)"
     di as txt    "     suso export start , type(STATA) istatus(ApprovedBySupervisor)"
     di as txt    "         {txt}// guid/qver come from your saved questionnaire; add guid()/qver() to override"
     di as txt    "     suso export status , id({c 96}=r(jobid){c 39})     {txt}// repeat until status=Completed"
-    di as txt    `"     suso export download , id({c 96}=r(jobid){c 39}) saving("ises.zip") replace"'
-    di as txt    `"     suso export get , type(STATA) saving("ises.zip") unzipw("pw") unzipto("data") replace   {txt}// all of the above in one"'
+    di as txt    `"     suso export download , id({c 96}=r(jobid){c 39}) saving("survey_data.zip") replace"'
+    di as txt    `"     suso export get , type(STATA) saving("survey_data.zip") unzipw("pw") unzipto("data") replace   {txt}// all of the above in one"'
+    di as txt    `"     suso export get , type(STATA) versions(all) saving("survey.zip") replace   {txt}// every version, appended"'
+    di as txt    "         {txt}// the folder survey_appended has the files and append__report.dta: what differs between versions"
+    di as txt    `"     suso export append , files("survey_v1.zip" "survey_v2.zip") appendto("survey_all")   {txt}// archives you already have"'
     di as txt    `"     suso backup , dir("backup") archived interviewers   {txt}// the whole workspace"'
 
     di as res _n "  5) PARADATA  (signals to review: speed, night work, removed answers)"
@@ -17996,7 +18336,7 @@ program _suso_endpoints
     di as txt    "             hqapprove  hqreject  hqunapprove  assign  assignsupervisor"
     di as txt    "             comment  commentbyvar  delete  search  count  gps"
     di as res _n "  questionnaire" as txt " list  get  document  items  interviews  audio  criticality"
-    di as res _n "  export    " as txt " list  start  status  download  get  extract  cancel"
+    di as res _n "  export    " as txt " list  start  status  download  get  extract  append  cancel"
     di as res _n "  paradata  " as txt " get  load  report  suite  backcheck  timing  flags  skips"
     di as txt    "             check  qx"
     di as res _n "  maps      " as txt " list  upload  delete  deleteall  assign  unassign"
@@ -19994,7 +20334,7 @@ void _suso_suite_write(string scalar fout, string scalar title, string scalar su
 }
 
 // ---- v1.7.43 reading-time speed (signal R) ----------------------------------
-// Readable words in a question title.  The leading question code ("K.3b.",
+// Readable words in a question title.  The leading question code ("Q1.",
 // "b.") and every run of two or more ALL-CAPS words (interviewer instructions
 // such as "INTERVIEWER: READ OUT") are not read to the respondent.  A word is a
 // space-separated token containing a letter or digit; a single capitalised
@@ -20023,7 +20363,7 @@ real scalar _suso_rd_words(string scalar t0)
     }
     if (i<=n) {
         // a code: short letter/digit chunks joined by . - _ with at least one
-        // digit ("K.3b.", "ABC.B.24.", "C.31b2.", "12)"), or a lone letter label ("b.", "(a)")
+        // digit ("Q1.", "AB.C.5.", "B.3c4.", "12)"), or a lone letter label ("b.", "(a)")
         if (ustrregexm(W[i], "^\(?(?=.*[0-9])[A-Za-z0-9]{1,6}([.\-_][A-Za-z0-9]{1,6}){0,4}[.):]*$") | ///
             ustrregexm(W[i], "^\(?[A-Za-z][.)]$")) keep[i] = 0
     }
@@ -21529,6 +21869,1739 @@ void _suso_csv_write(string scalar path)
     fput(fh, invtokens(st_varname(1..st_nvar()), ","))
     for (i=1; i<=rows(S); i++) fput(fh, invtokens(S[i,.], ","))
     fclose(fh)
+}
+
+end
+
+*===============================================================================
+* Mata: append the exports of several versions of one questionnaire
+*===============================================================================
+version 14.2
+mata:
+
+// One .dta file of one version, as it is described before any data are changed.
+struct _suso_apfile {
+    real scalar      ver, N, main
+    string scalar    path, base, key
+    string rowvector nm, ty, fm, vl, lb
+    pointer(real colvector)   rowvector pv
+    pointer(string colvector) rowvector pt
+}
+
+string scalar _suso_apq(string scalar s) return(char(96)+char(34)+s+char(34)+char(39))
+
+// Paths and names are data: a dollar sign or backtick in them is never expanded.
+real scalar _suso_apcmd(string scalar cmd) return(_stata(cmd, 1, 1))
+
+void _suso_apstop(real scalar rc, string colvector msg)
+{
+    real scalar i
+    for (i=1; i<=rows(msg); i++) errprintf("%s%s\n", i==1 ? "suso export append: " : "      ", subinstr(msg[i], "{", "{c -(}"))
+    exit(rc)
+}
+
+void _suso_apdo(string scalar cmd, string scalar what)
+{
+    real scalar rc
+    rc = _suso_apcmd(cmd)
+    if (!rc) return
+    if (rc==900 | rc==901 | rc==902) _suso_apstop(rc, ("the appended file needs more variables than this Stata allows now (" + what + ")." \
+        "Raise the limit with set maxvar (Stata/SE and Stata/MP), and run the command again."))
+    if (rc==909 | rc==950) _suso_apstop(rc, "not enough memory (" + what + ").")
+    _suso_apstop(rc, "Stata could not finish this step: " + what + " (rc=" + strofreal(rc) + ").")
+}
+
+// "v1-v3, v5" for a list of version numbers.
+string scalar _suso_apvers(real rowvector V)
+{
+    real rowvector  v
+    real scalar     i, j
+    string scalar   s
+    if (!cols(V)) return("")
+    v = uniqrows(V')'
+    s = ""
+    for (i=1; i<=cols(v); i=j+1) {
+        j = i
+        while (j<cols(v)) {
+            if (v[j+1]!=v[j]+1) break
+            j++
+        }
+        if (j-i<2) j = i
+        s = s + (s=="" ? "" : ", ") + "v" + strofreal(v[i], "%12.0g") + (j>i ? "-v" + strofreal(v[j], "%12.0g") : "")
+    }
+    return(s)
+}
+
+// Texts that differ only in capitals, the number of spaces, the kind of quotes or dashes, or final marks
+// (also those of Arabic, Urdu, Hindi and Chinese) mean the same. A text of marks alone stays as it is.
+string matrix _suso_apnorm(string matrix S)
+{
+    string matrix T
+    T = ustrregexra(ustrlower(S), "[\s\u00A0]+", " ")
+    T = ustrregexra(T, "[\u00AB\u00BB\u2018-\u201F\u2039\u203A\u0060\x22]", "'")
+    T = ustrregexra(T, "[\u2010-\u2015\u2212]", "-")
+    return(ustrregexra(ustrtrim(T), "(?<=[^ .,;:!?\u2026\u060C\u061B\u061F\u06D4\u0964\u3002\uFF01\uFF1F])[ .,;:!?\u2026\u060C\u061B\u061F\u06D4\u0964\u3002\uFF01\uFF1F]+$", ""))
+}
+
+string scalar _suso_apcut(string scalar s, real scalar n) return(ustrlen(s)>n ? usubstr(s,1,n-3)+"..." : s)
+
+// First items of a list, and how many more there are.
+string scalar _suso_aplist(string colvector X, string scalar sep)
+{
+    real scalar i, n
+    string scalar s
+    s = ""
+    n = rows(X)
+    for (i=1; i<=n; i++) {
+        if (i>1 & ustrlen(s)+ustrlen(X[i])>1500) return(s + sep + "and " + strofreal(n-i+1) + " more")
+        s = s + (i>1 ? sep : "") + X[i]
+    }
+    return(s)
+}
+
+real scalar _suso_apsys(string scalar base)
+{
+    return(anyof(("interview__actions","interview__comments","interview__diagnostics","interview__errors","assignment__actions"), strlower(base)))
+}
+
+// Row identifiers of a roster: every *__id column besides the interview and assignment.
+string rowvector _suso_apids(string rowvector nm)
+{
+    string rowvector L
+    L = strlower(nm)
+    L = select(nm, strmatch(L, "*__id") :& (L:!="interview__id") :& (L:!="assignment__id"))
+    return(cols(L) ? L : J(1,0,""))
+}
+
+struct _suso_apfile scalar _suso_apmeta(string scalar path, string scalar base, real scalar ver)
+{
+    struct _suso_apfile scalar F
+    real scalar       j, k
+    real colvector    v
+    string colvector  t
+    string scalar     from
+    transmorphic      A
+
+    from = base + ".dta of version " + strofreal(ver, "%12.0g")
+    F.ver  = ver
+    F.path = path
+    F.base = base
+    F.main = 0
+    F.key  = strlower(base)
+    // describe and append expand a dollar sign or backtick in a path once more; a copy has none.
+    if (strpos(path, char(36)) | strpos(path, char(96))) {
+        F.path = st_tempfilename()
+        _suso_apdo("copy " + _suso_apq(path) + " " + _suso_apq(F.path) + ", replace", "read " + from)
+    }
+    _suso_apdo("describe using " + _suso_apq(F.path) + ", short", "read " + from)
+    F.N = st_numscalar("r(N)")
+    _suso_apdo("use " + (F.N>0 ? "in 1 " : "") + "using " + _suso_apq(F.path) + ", clear", "read " + from)
+    k = st_nvar()
+    F.nm = F.ty = F.fm = F.vl = F.lb = J(1, k, "")
+    F.pv = J(1, k, NULL)
+    F.pt = J(1, k, NULL)
+    A = asarray_create()
+    asarray_notfound(A, 0)
+    for (j=1; j<=k; j++) {
+        F.nm[j] = st_varname(j)
+        F.ty[j] = st_vartype(j)
+        F.fm[j] = st_varformat(j)
+        F.lb[j] = st_varlabel(j)
+        if (st_isstrvar(j)) continue
+        F.vl[j] = st_varvaluelabel(j)
+        if (F.vl[j]=="") continue
+        if (!st_vlexists(F.vl[j])) {
+            F.vl[j] = ""
+            continue
+        }
+        if (asarray(A, F.vl[j])==0) {
+            v = J(0,1,.)
+            t = J(0,1,"")
+            st_vlload(F.vl[j], v, t)
+            asarray(A, F.vl[j], j)
+            F.pv[j] = _suso_apkeep(v)
+            F.pt[j] = _suso_apkeeps(t)
+        }
+        else {
+            F.pv[j] = F.pv[asarray(A, F.vl[j])]
+            F.pt[j] = F.pt[asarray(A, F.vl[j])]
+        }
+    }
+    if (anyof(strlower(F.nm), "questionnaire__version")) _suso_apstop(110, (from + " already has the variable questionnaire__version." \
+        "It looks like the result of an earlier append. Give the export of each version, not appended files."))
+    return(F)
+}
+
+pointer(real colvector) scalar _suso_apkeep(real colvector v)
+{
+    real colvector w
+    w = v
+    return(&w)
+}
+
+// num, str, or the kind of date: a day count and a millisecond count never mix.
+string scalar _suso_apclass(string scalar ty, string scalar fm)
+{
+    string scalar f
+    if (substr(ty,1,3)=="str") return("str")
+    f = subinstr(fm, "-", "", 1)
+    if (substr(f,1,2)=="%d")  return("td")
+    if (substr(f,1,2)=="%t")  return("t"+substr(f,3,1))
+    return("num")
+}
+
+string scalar _suso_apclassname(string scalar c)
+{
+    if (c=="str") return("text")
+    if (c=="num") return("number")
+    if (c=="td")  return("date")
+    if (c=="tc")  return("date and time")
+    return("date (%" + c + ")")
+}
+
+// Answers of a text or numeric column; ##N/A##, .a and empty cells are not answers.
+real colvector _suso_apanswered(real scalar j)
+{
+    string colvector S
+    if (st_isstrvar(j)) {
+        S = st_sdata(., j)
+        return((S:!="") :& (S:!="##N/A##"))
+    }
+    return(st_data(., j):<.)
+}
+
+// Numbers as text without loss: the shortest form that reads back as the same number.
+string colvector _suso_apnumtext(real colvector x, string scalar cls, string scalar ty, pointer(real colvector) scalar pv, pointer(string colvector) scalar pt)
+{
+    string colvector S
+    real colvector   r
+    real scalar      i, f
+    if (cls=="num") {
+        S = strofreal(x, "%24.16g")
+        r = selectindex((x:<.) :& (strtoreal(S):!=x))
+        if (length(r)) S[r] = strofreal(x[r], "%24.17g")
+        if (ty=="float") {
+            for (f=7; f<=9; f++) {
+                r = selectindex((x:<.) :& (floatround(strtoreal(strofreal(x, "%18."+strofreal(f)+"g"))):==x) :& (strlen(S):>strlen(strtrim(strofreal(x, "%18."+strofreal(f)+"g")))))
+                if (length(r)) S[r] = strofreal(x[r], "%18."+strofreal(f)+"g")
+            }
+        }
+        S = strtrim(S)
+        r = selectindex(substr(S,1,1):==".")
+        if (length(r)) S[r] = "0" :+ S[r]
+        r = selectindex(substr(S,1,2):=="-.")
+        if (length(r)) S[r] = "-0" :+ substr(S[r],2,.)
+    }
+    else if (cls=="td") S = strofreal(x, "%tdCCYY-NN-DD")
+    else if (cls=="tc") S = strofreal(x, "%tcCCYY-NN-DD!THH:MM:SS")
+    else                S = strtrim(strofreal(x, "%"+cls))
+    r = selectindex(x:>=.)
+    if (length(r)) S[r] = J(length(r),1,"")
+    r = selectindex(x:==.a)
+    if (length(r)) S[r] = J(length(r),1,"##N/A##")
+    // The answer of a categorical question is its option, as the text question has it.
+    if (pv!=NULL) {
+        for (i=1; i<=rows(*pv); i++) {
+            if ((*pv)[i]>=.) continue
+            r = selectindex(x:==(*pv)[i])
+            if (length(r)) S[r] = J(length(r), 1, (*pt)[i])
+        }
+    }
+    return(S)
+}
+
+// Store column j (class c) as class t, in the same place and under the same name.
+void _suso_apconvert(string scalar name, string scalar c, string scalar t, string scalar ty, pointer(real colvector) scalar pv, pointer(string colvector) scalar pt)
+{
+    string scalar    tmp
+    string colvector S
+    real colvector   x, y, r
+    real scalar      w
+    if (c==t) return
+    tmp = st_tempname()
+    if (t=="str") {
+        S = _suso_apnumtext(st_data(., name), c, ty, pv, pt)
+        w = rows(S) ? max((1, max(strlen(S)))) : 1
+        (void) st_addvar(w>2045 ? "strL" : "str"+strofreal(w), tmp)
+        if (rows(S)) st_sstore(., tmp, S)
+    }
+    else {
+        if (st_isstrvar(name)) {
+            S = st_sdata(., name)
+            y = J(rows(S), 1, .)
+            r = selectindex(S:=="##N/A##")
+            if (length(r)) y[r] = J(length(r),1,.a)
+        }
+        else {
+            x = st_data(., name)
+            y = x
+            r = selectindex(x:<.)
+            if (c=="td" & t=="tc" & length(r)) y[r] = x[r]:*86400000
+        }
+        (void) st_addvar(t=="tc" ? "double" : (st_isstrvar(name) ? "byte" : st_vartype(name)), tmp)
+        if (rows(y)) st_store(., tmp, y)
+    }
+    _suso_apdo("order " + tmp + ", before(" + name + ")", "convert " + name)
+    st_dropvar(name)
+    st_varrename(tmp, name)
+}
+
+// Rows of x with each code. codes is sorted; x is one version's column.
+real colvector _suso_apcount(real colvector x, real colvector codes)
+{
+    real colvector s, n
+    real scalar    i, k
+    n = J(rows(codes), 1, 0)
+    if (!rows(x) | !rows(codes)) return(n)
+    s = sort(x, 1)
+    k = 1
+    for (i=1; i<=rows(s); i++) {
+        while (k<=rows(codes)) {
+            if (codes[k]>=s[i]) break
+            k++
+        }
+        if (k>rows(codes)) break
+        if (codes[k]==s[i]) n[k] = n[k] + 1
+    }
+    return(n)
+}
+
+// What each code means in the versions that use it.
+//   T, H  text and presence of code (row) in version (column, newest first)
+//   n     records with the code in that version
+//   seen  1 when the version has option texts at all
+// text  the label of the code; char(1) when its records are plain numbers
+// lev 2: records with different meanings share the code; 1: texts differ, one is used
+// mov 2: records have the same answer under different codes; 1: only the lists differ
+// dmov, rmov: one line for each such answer, and its records (0 when mov is 1)
+void _suso_apjudge(real colvector codes, string matrix T, real matrix H, real matrix n, real rowvector ver, real rowvector seen,
+    string colvector text, real colvector lev, real colvector mov, string colvector dlev, string colvector dmov, real colvector nrec, real colvector rmov)
+{
+    real scalar      c, i, j, k, C, K, hit, m
+    string matrix    E, Z
+    string scalar    s, d
+    string rowvector done
+    real rowvector   U, g
+    real matrix      R, P
+    transmorphic     A
+    string colvector keys
+    real colvector   a, b, ci, cj
+
+    C = rows(codes)
+    K = cols(ver)
+    E = T
+    Z = _suso_apnorm(T)
+    text = dlev = J(C,1,"")
+    dmov = J(0,1,"")
+    rmov = J(0,1,.)
+    lev  = mov = nrec = J(C,1,0)
+    for (c=1; c<=C; c++) {
+        for (i=K; i>=1; i--) if (H[c,i]) text[c] = T[c,i]
+        if (codes[c]>=.) continue
+        // Without a text the code is a plain number, in whatever version.
+        for (i=1; i<=K; i++) {
+            if (H[c,i]) continue
+            E[c,i] = seen[i] ? "(no label)" : "(a number)"
+            Z[c,i] = char(1)
+        }
+        U = selectindex(n[c,.]:>0)
+        g = selectindex(H[c,.])
+        if (length(U)) {
+            if (any(Z[c,U]:!=Z[c,U[1]])) lev[c] = 2
+            else if (H[c,U[1]]) text[c] = T[c,U[1]]
+            else if (length(g)) {
+                // Only numbers: they may not take the text of a version without records.
+                text[c] = char(1)
+                lev[c]  = 1
+            }
+        }
+        if (!lev[c] & length(g)>1) if (any(Z[c,g]:!=Z[c,g[1]])) lev[c] = 1
+        if (!lev[c]) continue
+        if (lev[c]==1) U = selectindex((H[c,.]:>0) :| (n[c,.]:>0))
+        // Newest meaning first, each with the versions that use it.
+        done = J(1,0,"")
+        s = d = ""
+        for (k=1; k<=length(U); k++) {
+            i = U[k]
+            if (anyof(done, Z[c,i])) continue
+            done = done, Z[c,i]
+            s = s + (s=="" ? "" : " / ") + E[c,i] + " [" + _suso_apvers(select(ver[U], Z[c,U]:==Z[c,i])) + "]"
+            d = d + (d=="" ? "" : ", ") + (H[c,i] ? char(34)+E[c,i]+char(34) : E[c,i]) + " in " + _suso_apvers(select(ver[U], Z[c,U]:==Z[c,i]))
+        }
+        if (lev[c]==2) {
+            text[c] = s
+            nrec[c] = sum(n[c,.])
+        }
+        dlev[c] = strofreal(codes[c], "%12.0g") + ": " + d
+    }
+    // The same text under other codes in another version.
+    A = asarray_create()
+    asarray_notfound(A, J(0,2,.))
+    for (i=1; i<=K; i++) {
+        for (c=1; c<=C; c++) {
+            if (!H[c,i] | codes[c]>=. | Z[c,i]=="") continue
+            asarray(A, Z[c,i], asarray(A, Z[c,i]) \ (i, c))
+        }
+    }
+    keys = sort(asarray_keys(A), 1)
+    for (k=1; k<=rows(keys); k++) {
+        R = asarray(A, keys[k])
+        if (rows(R)<2) continue
+        if (all(R[.,2]:==R[1,2]) | all(R[.,1]:==R[1,1])) continue
+        hit = 0
+        P = J(0,2,.)
+        for (i=1; i<K; i++) {
+            a = select(R[.,2], R[.,1]:==i)
+            if (!rows(a)) continue
+            for (j=i+1; j<=K; j++) {
+                b = select(R[.,2], R[.,1]:==j)
+                if (!rows(b)) continue
+                // A code that both versions have says nothing; what is left over has moved.
+                ci = cj = J(0,1,.)
+                for (c=1; c<=rows(a); c++) if (!anyof(b, a[c])) ci = ci \ a[c]
+                for (c=1; c<=rows(b); c++) if (!anyof(a, b[c])) cj = cj \ b[c]
+                if (!rows(ci) | !rows(cj)) continue
+                hit = max((hit, 1 + (sum(n[ci,i])>0 & sum(n[cj,j])>0)))
+                P = P \ (J(rows(ci),1,i), ci) \ (J(rows(cj),1,j), cj)
+            }
+        }
+        if (!hit) continue
+        P = uniqrows(P)
+        m = 0
+        for (c=1; c<=rows(P); c++) {
+            mov[P[c,2]] = max((mov[P[c,2]], hit))
+            m = m + n[P[c,2],P[c,1]]
+            // Only a label that has this meaning gets the versions; another meaning stays.
+            if (hit==2 & lev[P[c,2]]!=2) {
+                if (_suso_apnorm(text[P[c,2]])==keys[k]) text[P[c,2]] = T[P[c,2],P[c,1]] + " [" + _suso_apvers(ver[selectindex(Z[P[c,2],.]:==keys[k])]) + "]"
+            }
+        }
+        d  = ""
+        ci = uniqrows(P[.,2])
+        for (c=1; c<=rows(ci); c++) {
+            d = d + (d=="" ? "" : ", ") + strofreal(codes[ci[c]], "%12.0g") + " in " + _suso_apvers(ver[selectindex(Z[ci[c],.]:==keys[k])])
+        }
+        dmov = dmov \ (char(34) + T[P[1,2],P[1,1]] + char(34) + ": code " + d)
+        rmov = rmov \ (hit==2 ? m : 0)
+    }
+}
+
+// Codes and texts of several label lists side by side (versions in columns, newest first).
+void _suso_apside(pointer(real colvector) rowvector pv, pointer(string colvector) rowvector pt, real colvector codes, string matrix T, real matrix H)
+{
+    real scalar    i, k, c
+    real colvector v, o
+    string colvector t
+    codes = J(0,1,.)
+    for (i=1; i<=cols(pv); i++) if (pv[i]!=NULL) codes = codes \ *pv[i]
+    codes = uniqrows(codes)
+    T = J(rows(codes), cols(pv), "")
+    H = J(rows(codes), cols(pv), 0)
+    for (i=1; i<=cols(pv); i++) {
+        if (pv[i]==NULL) continue
+        o = order(*pv[i], 1)
+        v = (*pv[i])[o]
+        t = (*pt[i])[o]
+        k = 1
+        for (c=1; c<=rows(v); c++) {
+            while (codes[k]!=v[c]) k++
+            T[k,i] = t[c]
+            H[k,i] = 1
+        }
+    }
+}
+
+// Give variable name the value label (v,t); a shared list keeps its name.
+void _suso_aplabel(string scalar name, string scalar want, real colvector v, string colvector t, transmorphic D)
+{
+    real scalar      i, k
+    string scalar    use
+    pointer(string colvector) scalar p
+    string colvector sig
+    sig = strofreal(v, "%21x") :+ " " :+ t
+    use = want
+    for (i=1; 1; i++) {
+        if (!asarray_contains(D, use)) break
+        p = asarray(D, use)
+        if (rows(*p)==rows(sig)) if (all(*p:==sig)) {
+            (void) _suso_apcmd("label values " + name + " " + use)
+            return
+        }
+        if (i==1) use = name
+        else {
+            k = i
+            use = substr(name, 1, 32-strlen("_"+strofreal(k))) + "_" + strofreal(k)
+        }
+    }
+    asarray(D, use, _suso_apkeeps(sig))
+    if (st_vlexists(use)) st_vldrop(use)
+    st_vlmodify(use, v, t)
+    // The command, not st_varvaluelabel(): it also widens the format to the texts.
+    (void) _suso_apcmd("label values " + name + " " + use)
+}
+
+pointer(string colvector) scalar _suso_apkeeps(string colvector v)
+{
+    string colvector w
+    w = v
+    return(&w)
+}
+
+// "q__7" and "q__n7" are the columns of option 7 and -7 of the question q.
+real scalar _suso_apoption(string scalar nm, string scalar stub, real scalar code)
+{
+    if (!ustrregexm(nm, "^(.*[^_])__(n?)([0-9]+)$")) return(0)
+    stub = ustrregexs(1)
+    code = strtoreal(ustrregexs(3)) * (ustrregexs(2)=="n" ? -1 : 1)
+    return(1)
+}
+
+// The part of the labels that all columns of one question share, up to the colon between
+// question and option. The export writes no space after that colon, so "Loan: bank" and
+// "Q: tick all" are no such place. A colon between two digits (8:00) or after a question
+// number (A1:) counts only when there is no other one. Empty: no option can be seen.
+string scalar _suso_apstem(string colvector L)
+{
+    string scalar    p
+    string colvector c
+    real scalar      j, k, far, full
+    p = L[1]
+    for (j=2; j<=rows(L); j++) {
+        while (substr(L[j],1,strlen(p))!=p) p = usubstr(p, 1, ustrlen(p)-1)
+    }
+    full = all(L:==L[1]) & ustrlen(L[1])>=80
+    far = 0
+    for (k=strlen(p); k>=1; k--) {
+        if (substr(p,k,1)!=":") continue
+        c = substr(L, k+1, 1)
+        if (any(c:=="") | any(ustrregexm(substr(L, k+1, 4), "^[\s\u00A0]"))) continue
+        if ((regexm(substr(p, 1, k-1), "[0-9]$") & all(regexm(c, "[0-9]"))) | ustrregexm(substr(p, 1, k-1), "^(?=\S*[0-9])\S{1,10}$")) {
+            if (!far) far = k
+            continue
+        }
+        // Options do not share half a label: this colon belongs to a long question text.
+        if (full & rows(L)>1 & ustrlen(substr(p, k+1, .))>40) continue
+        return(substr(p, 1, k))
+    }
+    if (full) return("")
+    if (far)  return(substr(p, 1, far))
+    return(all(L:==L[1]) ? "" : substr(p, 1, strrpos(p, ":")))
+}
+
+// The variables of all versions in one list: the newest version first, then what only
+// older ones have. U names, W[i,u] place of variable u in version i (0: not there).
+void _suso_apunion(pointer(struct _suso_apfile scalar) rowvector P, string scalar outname, string rowvector U, real matrix W, transmorphic Alo, string matrix rep)
+{
+    real scalar      K, i, j, u, k, nu, code
+    string rowvector L, M, done
+    string scalar    low, nm, s, stub
+    real rowvector   ver, g
+    transmorphic     Aex, St
+
+    K = cols(P)
+    k = 0
+    ver = J(1,K,.)
+    for (i=1; i<=K; i++) {
+        ver[i] = P[i]->ver
+        k = k + cols(P[i]->nm)
+    }
+    U  = J(1,k,"")
+    W  = J(K,k,0)
+    nu = 0
+    Aex = asarray_create()
+    Alo = asarray_create()
+    St  = asarray_create()
+    asarray_notfound(Aex, 0)
+    asarray_notfound(Alo, 0)
+    asarray_notfound(St, "")
+    for (i=1; i<=K; i++) {
+        L = P[i]->nm
+        for (j=1; j<=cols(L); j++) {
+            nm  = L[j]
+            low = strlower(nm)
+            u = asarray(Aex, nm)
+            if (!u) {
+                u = asarray(Alo, low)
+                if (u) if (anyof(L, U[u]) | W[i,u]) u = 0
+            }
+            if (!u) {
+                // The columns of one multi-select question keep one spelling of its name.
+                if (_suso_apoption(nm, stub="", code=.)) {
+                    s = asarray(St, strlower(stub))
+                    if (s=="") asarray(St, strlower(stub), stub)
+                    else if (s!=stub) {
+                        s = s + substr(nm, strlen(stub)+1, .)
+                        if (!anyof(L, s) & !asarray(Aex, s)) nm = s
+                    }
+                }
+                u = ++nu
+                U[u] = nm
+                asarray(Aex, nm, u)
+                if (!asarray(Alo, low)) asarray(Alo, low, u)
+            }
+            W[i,u] = j
+        }
+    }
+    U = U[1..nu]
+    W = W[.,1..nu]
+    for (u=1; u<=nu; u++) {
+        g = selectindex(W[.,u]')
+        M = J(1,length(g),"")
+        for (i=1; i<=length(g); i++) M[i] = P[g[i]]->nm[W[g[i],u]]
+        if (all(M:==U[u])) continue
+        done = J(1,0,"")
+        s = ""
+        for (i=1; i<=length(g); i++) {
+            if (anyof(done, M[i])) continue
+            done = done, M[i]
+            s = s + (s=="" ? "" : ", ") + M[i] + " in " + _suso_apvers(select(ver[g], M:==M[i]))
+        }
+        rep = rep \ (outname, U[u], "name", "note", _suso_apvers(ver[g]), "", s, "The names differ only in capitals: one variable, with the newest spelling.")
+    }
+}
+
+// Texts a and b of one column are the same option; ca, cb: the label may be cut.
+real colvector _suso_apsame(string colvector a, string colvector b, real colvector ca, real colvector cb)
+{
+    string colvector x, y
+    x = _suso_apnorm(a)
+    y = _suso_apnorm(b)
+    return((x:==y) :| (ca :& (x:!="") :& (substr(y,1,strlen(x)):==x)) :| (cb :& (y:!="") :& (substr(x,1,strlen(y)):==y)))
+}
+
+// The label of a multi-select column is "question:option", cut at 80 characters. The
+// question text is what the columns of a version share; an option can have a colon too,
+// so the place is moved to an earlier colon when another version shows that it is there.
+// The columns of a linked question have no label, or in other exports the question text alone.
+//   LB labels, H presence (option in row, version in column)
+//   stem question text, T option texts, Lc label may be cut
+//   cut 1 when the option is cut off, 2 when the label has none (linked question)
+void _suso_apsplit(string matrix LB, real matrix H, string colvector stem, string matrix T, real colvector cut, real matrix Lc)
+{
+    real scalar      K, i, j, p, best, sc, now
+    real colvector   g, h
+    string colvector L, X
+    string scalar    s
+
+    K    = cols(LB)
+    stem = J(K,1,"")
+    cut  = J(K,1,0)
+    T    = J(rows(LB), K, "")
+    Lc   = H :& (ustrlen(LB):>=80)
+    for (i=1; i<=K; i++) {
+        g = selectindex(H[.,i])
+        if (!length(g)) continue
+        L = LB[g,i]
+        stem[i] = _suso_apstem(L)
+        if (all(L:==L[1]) & (stem[i]=="" | (rows(L)>1 & ustrlen(L[1])<80))) {
+            cut[i]  = 1 + (ustrlen(L[1])<80)
+            stem[i] = L[1]
+        }
+    }
+    for (i=1; i<=K; i++) {
+        g = selectindex(H[.,i])
+        if (length(g) & !cut[i]) T[g,i] = substr(LB[g,i], strlen(stem[i])+1, .)
+    }
+    // Where the text of another version ends inside this one, the rest belongs to the options
+    // ("Loan:"), unless they agree better without it (the question got an addition).
+    for (i=1; i<=K; i++) {
+        for (j=1; j<=K; j++) {
+            if (cut[i] | cut[j] | stem[j]=="" | strlen(stem[j])>=strlen(stem[i])) continue
+            if (substr(stem[i],1,strlen(stem[j]))!=stem[j]) continue
+            s = substr(stem[i], strlen(stem[j])+1, .)
+            if (ustrregexm(s, "^[\s\u00A0]")) continue
+            h = selectindex(H[.,i] :& H[.,j])
+            if (length(h)) if (sum(_suso_apsame(s:+T[h,i], T[h,j], Lc[h,i], Lc[h,j]))<sum(_suso_apsame(T[h,i], T[h,j], Lc[h,i], Lc[h,j]))) continue
+            g = selectindex(H[.,i])
+            T[g,i]  = s :+ T[g,i]
+            stem[i] = stem[j]
+            j = 0   // compare again with all versions
+        }
+    }
+    // The question text changed as well: the options of the best single version decide.
+    for (i=1; i<=K; i++) {
+        if (cut[i] | stem[i]=="") continue
+        s = stem[i]
+        g = selectindex(H[.,i])
+        best = strlen(s)
+        now = -1
+        for (p=strlen(s); p>=1; p--) {
+            if (substr(s,p,1)!=":") continue
+            if (ustrregexm(substr(s, p+1, 4), "^[\s\u00A0]")) continue
+            sc = 0
+            for (j=1; j<=K; j++) {
+                if (j==i | cut[j]) continue
+                h = selectindex(H[.,i] :& H[.,j])
+                if (!length(h)) continue
+                X = substr(s, p+1, .) :+ T[h,i]
+                sc = max((sc, sum(_suso_apsame(X, T[h,j], Lc[h,i], Lc[h,j]))))
+            }
+            if (now<0) now = sc
+            else if (sc>=now & sc>0) {
+                now  = sc
+                best = p
+            }
+        }
+        if (best==strlen(s)) continue
+        T[g,i]  = substr(s, best+1, .) :+ T[g,i]
+        stem[i] = substr(s, 1, best)
+    }
+}
+
+// Interviews of a roster file that the main file of the same version does not have.
+real rowvector _suso_aporphans(string colvector B0, string colvector M)
+{
+    string colvector B
+    string scalar    last
+    real scalar      i, k, n, m
+    B = sort(B0, 1)
+    k = 1
+    n = m = 0
+    last = ""
+    for (i=1; i<=rows(B); i++) {
+        if (B[i]=="") continue
+        while (k<=rows(M)) {
+            if (M[k]>=B[i]) break
+            k++
+        }
+        if (k<=rows(M)) if (M[k]==B[i]) continue
+        m++
+        if (B[i]!=last) n++
+        last = B[i]
+    }
+    return((n, m))
+}
+
+// 1 when a list has two or more ordinary answers, as a categorical question has. Codes such
+// as -9, 77, 88, 98 or 999 are special values, which a number question can have too.
+real scalar _suso_apcategories(real colvector codes, real colvector own)
+{
+    real colvector x
+    x = select(codes, own :& (codes:<.) :& (codes:>=0))
+    if (!length(x)) return(0)
+    return(sum(!regexm(strofreal(x, "%12.0g"), "^(9+[6-9]|77+|88+)$"))>=2)
+}
+
+// Several versions of one file become one file. P: newest version first.
+real scalar _suso_apone(pointer(struct _suso_apfile scalar) rowvector P0, string scalar outname, string scalar tmp, string matrix rep, string matrix pres, transmorphic ids)
+{
+    pointer(struct _suso_apfile scalar) rowvector P
+    pointer(real colvector)   rowvector pv
+    pointer(string colvector) rowvector pt
+    real scalar       K, i, j, u, nu, k, main, sys, first, any, c, code, w1, w2, qtype, top, hit
+    real rowvector    ver, at, seen, g, h, w, isnum, iscat, islab, nnum, have, cb
+    real matrix       W, H, n, X, Lc, Hall, nh
+    string rowvector  U, tgt, cl, L, stubs, names, only, done
+    string matrix     C, T, LB, Tcut
+    real matrix       used, nans
+    string scalar     s, low, stub, d, cuts
+    string colvector  tmps, text, dlev, dmov, B, stem, Lx, Z
+    real colvector    codes, lev, mov, nrec, rmov, V, x, r, ord, cut
+    transmorphic      Alo, D, G
+
+    main = P0[1]->main
+    sys  = _suso_apsys(P0[1]->base)
+    P = J(1,0,NULL)
+    only = J(1,0,"")
+    for (i=1; i<=cols(P0); i++) if (P0[i]->N>0) P = P, P0[i]
+    // Without any row in any version the newest file is kept for its columns.
+    if (!cols(P)) P = P0[1]
+    K = cols(P)
+    ver = J(1,K,.)
+    for (i=1; i<=K; i++) ver[i] = P[i]->ver
+
+    // 1. One list of variables.
+    _suso_apunion(P, outname, U="", W=., Alo=., rep)
+    nu = cols(U)
+    // A version without rows adds no variables: name those that are left out.
+    if (!sys) {
+        done = J(1,0,"")
+        for (i=1; i<=cols(P0); i++) {
+            if (P0[i]->N>0) continue
+            for (j=1; j<=cols(P0[i]->nm); j++) {
+                low = strlower(P0[i]->nm[j])
+                if (asarray(Alo, low) | anyof(done, low)) continue
+                done = done, low
+                at = J(1,0,.)
+                for (k=i; k<=cols(P0); k++) if (anyof(strlower(P0[k]->nm), low)) at = at, P0[k]->ver
+                rep = rep \ (outname, P0[i]->nm[j], "variable", "note", _suso_apvers(at), "", "Only in " + _suso_apvers(at) + ", without rows in this file", "The variable is not in the appended file.")
+            }
+        }
+    }
+
+    // 2. The type of each variable in the appended file.
+    C = J(K, nu, "")
+    for (i=1; i<=K; i++) {
+        for (u=1; u<=nu; u++) if (W[i,u]) C[i,u] = _suso_apclass(P[i]->ty[W[i,u]], P[i]->fm[W[i,u]])
+    }
+    tgt  = J(1, nu, "")
+    used = nans = J(K, nu, 0)
+    isnum = J(1, nu, 0)
+    for (u=1; u<=nu; u++) {
+        g = selectindex(W[.,u]')
+        tgt[u] = C[g[1],u]
+        isnum[u] = any(C[g,u]:!=tgt[u])
+    }
+    if (any(isnum)) {
+        for (i=1; i<=K; i++) {
+            g = selectindex(isnum :& (W[i,.]:>0))
+            if (!length(g)) continue
+            _suso_apdo("use " + invtokens(P[i]->nm[W[i,g]]) + " using " + _suso_apq(P[i]->path) + ", clear", "read " + P[i]->base + ".dta")
+            for (j=1; j<=length(g); j++) {
+                // By name: Stata loads the columns in the order of the file.
+                if (st_nobs()) nans[i,g[j]] = sum(_suso_apanswered(st_varindex(P[i]->nm[W[i,g[j]]])))
+                used[i,g[j]] = nans[i,g[j]]>0
+            }
+        }
+        w = selectindex(isnum)
+        for (j=1; j<=length(w); j++) {
+            u = w[j]
+            g = selectindex((W[.,u]:>0)')
+            have = selectindex((used[.,u]:>0)')
+            d = ""
+            for (i=1; i<=length(g); i++) d = d + (i>1 ? ", " : "") + _suso_apclassname(C[g[i],u]) + " in " + _suso_apvers(ver[g[i]])
+            if (length(have)) L = uniqrows(C[have,u])'
+            else              L = tgt[u]
+            if (cols(L)==1) {
+                tgt[u] = L[1]
+                rep = rep \ (outname, U[u], "type", "note", _suso_apvers(ver[g]), "0", d, "Stored as " + _suso_apclassname(tgt[u]) + ": the other versions have no answers to it.")
+                continue
+            }
+            if (cols(L)==2 & all((L:=="td") :| (L:=="tc"))) {
+                tgt[u] = "tc"
+                s = "Stored as date and time in all versions; a date alone is at midnight."
+            }
+            else {
+                tgt[u] = "str"
+                s = "Stored as text in all versions."
+                any = 0
+                for (i=1; i<=length(have); i++) {
+                    if (C[have[i],u]!="num") continue
+                    if (P[have[i]]->pv[W[have[i],u]]==NULL) continue
+                    if (any(*(P[have[i]]->pv[W[have[i],u]]):<.)) any = 1
+                }
+                if (any) s = s + " Answer codes became the option texts; the codes are in the file of that version."
+            }
+            c = 0
+            for (i=1; i<=length(have); i++) if (C[have[i],u]!=tgt[u]) c = c + nans[have[i],u]
+            rep = rep \ (outname, U[u], "type", "check", _suso_apvers(ver[g]), strofreal(c, "%15.0g"), d, s)
+        }
+    }
+
+    // 3. Each version is brought to that list, oldest first, and then appended.
+    tmps = J(K,1,"")
+    for (i=K; i>=1; i--) {
+        _suso_apdo("use " + _suso_apq(P[i]->path) + ", clear", "read " + P[i]->base + ".dta of " + _suso_apvers(ver[i]))
+        L = P[i]->nm
+        // Rows of a roster belong to interviews of this version.
+        u = asarray(Alo, "interview__id")
+        if (!sys & u & st_nobs()) if (W[i,u]) if (C[i,u]=="str") {
+            B = st_sdata(., L[W[i,u]])
+            if (main) asarray(ids, strofreal(ver[i], "%12.0g"), _suso_apkeeps(uniqrows(B)))
+            else {
+                at = _suso_aporphans(B, asarray_contains(ids, strofreal(ver[i], "%12.0g")) ? *asarray(ids, strofreal(ver[i], "%12.0g")) : J(0,1,""))
+                if (at[1]) rep = rep \ (outname, "", "interviews", "check", _suso_apvers(ver[i]), strofreal(at[2], "%15.0g"), strofreal(at[1], "%15.0g") + " interview(s) of " + P[i]->base + ".dta are not in the main file of " + _suso_apvers(ver[i]),
+                    "The rows are kept. The file is probably from another version or from an older export; check the folder.")
+            }
+        }
+        for (j=1; j<=st_nvar(); j++) if (!st_isstrvar(j)) if (st_varvaluelabel(j)!="") st_varvaluelabel(j, "")
+        (void) _suso_apcmd("label drop _all")
+        for (u=1; u<=nu; u++) if (W[i,u]) if (L[W[i,u]]!=U[u]) st_varrename(L[W[i,u]], U[u])
+        for (u=1; u<=nu; u++) {
+            if (!W[i,u]) continue
+            if (C[i,u]!=tgt[u]) _suso_apconvert(U[u], C[i,u], tgt[u], P[i]->ty[W[i,u]], P[i]->pv[W[i,u]], P[i]->pt[W[i,u]])
+        }
+        (void) st_addvar(max(ver)>32740 ? "long" : "int", "questionnaire__version")
+        if (st_nobs()) st_store(., "questionnaire__version", J(st_nobs(),1,ver[i]))
+        tmps[i] = st_tempfilename()
+        if (K>1) _suso_apdo("save " + _suso_apq(tmps[i]) + ", replace emptyok", "save a temporary file")
+    }
+    if (K>1) {
+        _suso_apdo("drop if 1", "append " + outname)
+        for (i=K; i>=1; i--) {
+            _suso_apdo("append using " + _suso_apq(tmps[i]) + ", nolabel nonotes", "append " + outname + ".dta of " + _suso_apvers(ver[i]))
+            unlink(tmps[i])
+        }
+    }
+
+    // 4. Labels and formats: the newest version that has the variable decides.
+    for (u=1; u<=nu; u++) {
+        g = selectindex(W[.,u]')
+        st_varlabel(U[u], P[g[1]]->lb[W[g[1],u]])
+        if (tgt[u]=="str") continue
+        have = selectindex((C[.,u]:==tgt[u])')
+        if (length(have)) st_varformat(U[u], P[have[1]]->fm[W[have[1],u]])
+        else              st_varformat(U[u], tgt[u]=="tc" ? "%tcCCYY-NN-DD_HH:MM:SS" : "%9.0g")
+    }
+    st_varlabel("questionnaire__version", "Questionnaire version")
+    L = strlower(st_varname(1..st_nvar()))
+    if      (anyof(L, "interview__id"))  s = ", after(" + U[selectindex(strlower(U):=="interview__id")[1]] + ")"
+    else if (anyof(L, "assignment__id")) s = ", after(" + U[selectindex(strlower(U):=="assignment__id")[1]] + ")"
+    else                                 s = ", first"
+    _suso_apdo("order questionnaire__version" + s, "place questionnaire__version")
+    V = st_nobs() ? st_data(., "questionnaire__version") : J(0,1,.)
+
+    // 5. Value labels: no code may silently take the meaning of another version.
+    D = asarray_create()
+    G = asarray_create()
+    asarray_notfound(G, J(1,0,.))
+    stubs = J(1,0,"")
+    for (u=1; u<=nu; u++) {
+        g = selectindex(W[.,u]')
+        if (length(g)<K & !sys) {
+            rep = rep \ (outname, U[u], "variable", "note", _suso_apvers(ver[g]), "", "Not in " + _suso_apvers(select(ver, W[.,u]':==0)), "Missing (or empty text) in the versions without it.")
+        }
+        if (_suso_apoption(U[u], stub="", code=.) & !sys) {
+            low = strlower(stub)
+            if (!cols(asarray(G, low))) stubs = stubs, stub
+            asarray(G, low, (asarray(G, low), u))
+        }
+        else if (length(g)>1 & !sys) {
+            Lx = J(length(g),1,"")
+            for (i=1; i<=length(g); i++) Lx[i] = P[g[i]]->lb[W[g[i],u]]
+            // The code column of a list item (names__0c) has the text of the list.
+            if (!regexm(U[u], "__[0-9]+c$")) _suso_apwording(outname, U[u], Lx, ver[g], rep)
+        }
+        if (tgt[u]=="str") continue
+        pv = J(1,length(g),NULL)
+        pt = J(1,length(g),NULL)
+        names = J(1,length(g),"")
+        seen = J(1,length(g),0)
+        for (i=1; i<=length(g); i++) {
+            if (C[g[i],u]!=tgt[u]) {
+                // A date that became a date-time keeps the label of its missing codes.
+                if (tgt[u]!="tc" | C[g[i],u]!="td" | P[g[i]]->pv[W[g[i],u]]==NULL) continue
+                if (any(*(P[g[i]]->pv[W[g[i],u]]):<.)) continue
+            }
+            pv[i] = P[g[i]]->pv[W[g[i],u]]
+            pt[i] = P[g[i]]->pt[W[g[i],u]]
+            names[i] = P[g[i]]->vl[W[g[i],u]]
+            if (pv[i]!=NULL) seen[i] = any(*pv[i]:<.)
+        }
+        have = selectindex(names:!="")
+        if (!length(have)) continue
+        _suso_apside(pv, pt, codes=., T="", H=.)
+        // One list in all versions: nothing to decide.
+        if (all(H) & all(T:==T[.,1])) {
+            _suso_aplabel(U[u], names[have[1]], codes, T[.,1], D)
+            continue
+        }
+        n = J(rows(codes), length(g), 0)
+        _suso_apjudge(codes, T, H, n, ver[g], seen, text="", lev=., mov=., dlev="", dmov="", nrec=., rmov=.)
+        isnum = iscat = islab = nnum = J(1,length(g),0)
+        if (st_nobs() & (any(lev) | any(mov) | any((codes:<.) :& (rowsum(H):<cols(H))))) {
+            x = st_data(., U[u])
+            for (i=1; i<=length(g); i++) {
+                r = select(x, V:==ver[g[i]])
+                n[.,i] = _suso_apcount(r, codes)
+                c = sum(r:<.)
+                if (!c) continue
+                // A categorical question has a text for every answer; one number without a text is enough.
+                if (sum(n[.,i] :* ((codes:<.) :& H[.,i]))<c) {
+                    isnum[i] = 1
+                    nnum[i]  = c
+                }
+                else islab[i] = 1
+            }
+            _suso_apjudge(codes, T, H, n, ver[g], seen, text="", lev=., mov=., dlev="", dmov="", nrec=., rmov=.)
+        }
+        r = selectindex(text:!=char(1))
+        if (length(r)) _suso_aplabel(U[u], names[have[1]], codes[r], text[r], D)
+        qtype = 0
+        if (any(isnum) & any(islab)) {
+            for (i=1; i<=length(g); i++) {
+                if (!islab[i]) continue
+                // The special values of the number question itself do not make a category.
+                r = H[.,i]
+                for (j=1; j<=length(g); j++) if (isnum[j] & seen[j]) r = r :& !(H[.,j] :& (_suso_apnorm(T[.,j]):==_suso_apnorm(T[.,i])))
+                iscat[i] = _suso_apcategories(codes, r)
+            }
+            qtype = any(iscat)
+            if (qtype) rep = rep \ (outname, U[u], "question type", "check", _suso_apvers(ver[g]), strofreal(sum(nnum), "%15.0g"),
+                "Number in " + _suso_apvers(select(ver[g], isnum)) + ", answer categories in " + _suso_apvers(select(ver[g], iscat)),
+                "Values are unchanged. Analyse the versions separately, or recode first.")
+            else rep = rep \ (outname, U[u], "question type", "note", _suso_apvers(ver[g]), "0",
+                "Numbers in " + _suso_apvers(select(ver[g], isnum)) + ", so far only answers with a text in " + _suso_apvers(select(ver[g], islab)),
+                "This is no difference when they are the special values of a number question.")
+        }
+        // Between a number and a category every code differs; the texts are compared among themselves.
+        // Among the versions that are no categories a plain number still differs from a text.
+        if (qtype) {
+            X = n:*H
+            w = selectindex(!iscat)
+            if (length(w)>1) {
+                _suso_apjudge(codes, T[.,w], H[.,w], n[.,w], ver[g[w]], seen[w], text="", lev=., mov=., dlev="", dmov="", nrec=., rmov=.)
+                r = selectindex((lev:==2) :& (rowsum((n[.,w]:>0) :& !H[.,w]):>0))
+                if (length(r)) X[r,.] = n[r,.]
+            }
+            _suso_apjudge(codes, T, H, X, ver[g], seen, text="", lev=., mov=., dlev="", dmov="", nrec=., rmov=.)
+        }
+        if (any(lev:==2)) rep = rep \ (outname, U[u], "answer codes", "check", _suso_apvers(ver[g]), strofreal(sum(select(nrec, lev:==2)), "%15.0g"), "Code " + _suso_aplist(select(dlev, lev:==2), "; "), "Codes are unchanged. The value label shows each meaning with its versions.")
+        if (any(mov:==2)) rep = rep \ (outname, U[u], "same answer, other code", "check", _suso_apvers(ver[g]), strofreal(sum(rmov), "%15.0g"), _suso_aplist(select(dmov, rmov:>0), "; "), "Codes are unchanged. Recode one version before you tabulate the answer.")
+        if (any(lev:==1)) rep = rep \ (outname, U[u], "answer texts", "note", _suso_apvers(ver[g]), "0", "Code " + _suso_aplist(select(dlev, lev:==1), "; "), (qtype ? "Records with an option text for the code have one meaning only." : "Records with the code come from one meaning only; the label shows that one. A number without a text stays a number."))
+        if (any(mov:==1) & !any(mov:==2)) rep = rep \ (outname, U[u], "same answer, other code", "note", _suso_apvers(ver[g]), "0", _suso_aplist(dmov, "; "), "No two versions have records under these different codes yet.")
+        // Options that some versions do not offer.
+        if (sum(seen)<2) continue
+        r = selectindex((codes:<.) :& (rowsum(H[.,selectindex(seen)]):<sum(seen)))
+        if (length(r)) {
+            B = J(length(r),1,"")
+            for (c=1; c<=length(r); c++) {
+                Z = _suso_apnorm(T[r[c],.]')
+                done = J(1,0,"")
+                d = ""
+                for (i=1; i<=length(g); i++) {
+                    if (!H[r[c],i] | anyof(done, Z[i])) continue
+                    done = done, Z[i]
+                    d = d + (d=="" ? "" : ", ") + char(34) + T[r[c],i] + char(34) + " in " + _suso_apvers(select(ver[g], H[r[c],.] :& (Z':==Z[i])))
+                }
+                B[c] = strofreal(codes[r[c]], "%12.0g") + " " + d
+            }
+            rep = rep \ (outname, U[u], "answer options", "note", _suso_apvers(ver[g]), "", "Only in some versions: " + _suso_aplist(B, "; "), "The option is not in the list of the other versions.")
+        }
+    }
+
+    // 6. Columns of multi-select questions: the option is in the variable label.
+    cuts = ""
+    for (k=1; k<=cols(stubs); k++) {
+        w = asarray(G, strlower(stubs[k]))
+        codes = J(cols(w),1,.)
+        for (j=1; j<=cols(w); j++) {
+            (void) _suso_apoption(U[w[j]], stub="", code=.)
+            codes[j] = code
+        }
+        ord = order(codes, 1)
+        codes = codes[ord]
+        w = w[ord']
+        H = (W[.,w]':>0)
+        LB = J(rows(codes), K, "")
+        for (i=1; i<=K; i++) for (c=1; c<=rows(codes); c++) if (H[c,i]) LB[c,i] = P[i]->lb[W[i,w[c]]]
+        seen = (colsum(H):>0)
+        have = selectindex(seen)
+        _suso_apsplit(LB, H, stem="", T="", cut=., Lc=.)
+        // The export leaves the labels of a linked question empty: that is no other text.
+        g = select(have, stem[have']':!="")
+        if (cols(g)) {
+            // Options that are all cut to one text look like a part of the question. The same
+            // label in a version that shows its options tells where the question ends.
+            Lx = stem[g']
+            for (i=1; i<=cols(g); i++) for (j=1; j<=cols(g); j++) {
+                if (cut[g[i]]==1 & !cut[g[j]]) if (any(H[.,g[i]] :& (LB[.,g[i]]:==LB[.,g[j]]))) Lx[i] = stem[g[j]]
+            }
+            _suso_apwording(outname, stubs[k]+"__*", Lx, ver[g], rep)
+        }
+        // A type change between a single- and a multi-select question.
+        u = asarray(Alo, strlower(stubs[k]))
+        if (u) {
+            at = selectindex(W[.,u]')
+            if (!any(seen[at])) rep = rep \ (outname, stubs[k], "question type", "check", _suso_apvers((ver[at], ver[have])), "", "One column (" + U[u] + ") in " + _suso_apvers(ver[at]) + ", one column for each option or item (" + stubs[k] + "__#) in " + _suso_apvers(ver[have]), "Both forms are kept. Combine them before analysis.")
+        }
+        // A list question holds texts, a multi-select question numbers.
+        if (any(tgt[w]:=="str") & any(tgt[w]:=="num")) {
+            at = J(1,K,0)
+            for (j=1; j<=cols(w); j++) {
+                if (tgt[w[j]]!="str") continue
+                r = _suso_apanswered(st_varindex(U[w[j]]))
+                for (i=1; i<=K; i++) if (C[i,w[j]]=="str") at[i] = at[i] | any(r :& (V:==ver[i]))
+            }
+            g = selectindex(seen :& !colsum(C[.,w]':=="str"))
+            if (any(at) & length(g)) rep = rep \ (outname, stubs[k]+"__*", "question type", "check", _suso_apvers((select(ver, at), ver[g])), "", "Text items in " + _suso_apvers(select(ver, at)) + ", numbers in " + _suso_apvers(ver[g]), "Both forms are kept. Combine them before analysis.")
+        }
+        // The options are compared among the versions that hold numbers.
+        for (j=1; j<=cols(w); j++) for (i=1; i<=K; i++) if (C[i,w[j]]=="str") H[j,i] = 0
+        if (any(seen :& !colsum(H))) {
+            seen = (colsum(H):>0)
+            have = selectindex(seen)
+            if (length(have)>1) _suso_apsplit(LB, H, stem="", T="", cut=., Lc=.)
+        }
+        if (length(have)<2 | any((tgt[w]:!="num") :& (tgt[w]:!="str"))) continue
+        // The export cuts a label at 80 characters; a cut option equals its full form.
+        at = selectindex(colsum(Lc):>0)
+        if (length(at)) cuts = cuts + (cuts=="" ? "" : ", ") + stubs[k] + "__* (" + _suso_apvers(ver[at]) + ")"
+        // When it can be the beginning of different options, it is left out like a hidden one.
+        Hall = H
+        Tcut = T
+        for (i=1; i<=K; i++) {
+            if (cut[i]) H[.,i] = J(rows(codes),1,0)
+            for (c=1; c<=rows(codes); c++) {
+                if (!H[c,i] | !Lc[c,i]) continue
+                s = d = _suso_apnorm(Tcut[c,i])
+                any = 0   // 1: d is a whole option, 2: more than one option fits
+                for (j=1; j<=K; j++) {
+                    if (j==i | cut[j] | !Hall[c,j]) continue
+                    low = _suso_apnorm(Tcut[c,j])
+                    if (substr(low,1,strlen(s))!=s) continue
+                    if (low==s & !Lc[c,j]) {
+                        T[c,i] = Tcut[c,j]
+                        any = 0
+                        break
+                    }
+                    if (any<2 & (low==d | (!any & substr(low,1,strlen(d))==d))) {
+                        T[c,i] = Tcut[c,j]
+                        d = low
+                        any = any | !Lc[c,j]
+                    }
+                    else if (!(Lc[c,j] & substr(d,1,strlen(low))==low)) any = 2
+                }
+                if (s=="" | any==2) H[c,i] = 0
+            }
+        }
+        n = J(rows(codes), K, 0)
+        _suso_apjudge(codes, T, H, n, ver, seen, text="", lev=., mov=., dlev="", dmov="", nrec=., rmov=.)
+        if (!st_nobs()) continue
+        if (any(lev) | any(mov)) {
+            // Answers of versions whose option cannot be read
+            nh = J(rows(codes), K, 0)
+            for (c=1; c<=rows(codes); c++) {
+                if (!lev[c] & !mov[c]) continue
+                x = _suso_apanswered(st_varindex(U[w[c]]))
+                if (lev[c]) for (i=1; i<=K; i++) if (Hall[c,i] & !H[c,i]) nh[c,i] = sum(x :& (V:==ver[i]))
+                for (i=1; i<=K; i++) if (H[c,i]) n[c,i] = sum(x :& (V:==ver[i]))
+            }
+            _suso_apjudge(codes, T, H, n, ver, seen, text="", lev=., mov=., dlev="", dmov="", nrec=., rmov=.)
+            for (c=1; c<=rows(codes); c++) {
+                g  = selectindex(H[c,.])
+                at = selectindex(n[c,.]:>0)
+                if (!lev[c] | !length(g) | !length(at)) continue
+                if (lev[c]==1) {
+                    // All answers have one meaning: the label may not show the other one.
+                    top = selectindex(Hall[c,.])[1]
+                    hit  = _suso_apnorm(T[c,g[1]])==_suso_apnorm(T[c,at[1]])
+                    if (!any(nh[c,.])) {
+                        // Also when the label of the newest version does not show an option.
+                        if (!hit | g[1]!=top) st_varlabel(U[w[c]], usubstr(stem[g[1]] + T[c,at[1]], 1, 80))
+                        continue
+                    }
+                    // Answers that could not be compared: name no option, or mark the label.
+                    if (hit | g[1]!=top) continue
+                }
+                // The option identifies the column: shorten the question, not the option.
+                s = " [differs by version]"
+                j = 80 - ustrlen(s)
+                d = T[c,g[1]]
+                if      (ustrlen(stem[g[1]])+ustrlen(d)<=j) d = stem[g[1]] + d
+                else if (ustrlen(d)<=j-4)                   d = usubstr(stem[g[1]], 1, j-4-ustrlen(d)) + "...:" + d
+                else                                        d = usubstr(d, 1, j)
+                st_varlabel(U[w[c]], d + s)
+            }
+            if (any(lev:==2)) rep = rep \ (outname, stubs[k]+"__*", "option columns", "check", _suso_apvers(ver[have]), strofreal(max(select(nrec, lev:==2)), "%15.0g"), "Column " + _suso_aplist(select(dlev, lev:==2), "; "), "Values are unchanged. The variable label says that the option differs by version.")
+            if (any(mov:==2)) rep = rep \ (outname, stubs[k]+"__*", "same option, other column", "check", _suso_apvers(ver[have]), strofreal(max(rmov), "%15.0g"), subinstr(_suso_aplist(select(dmov, rmov:>0), "; "), char(34)+": code ", char(34)+": column "),
+                (any(select(Lc, mov:==2)) ? "Values are unchanged. The labels are cut at 80 characters: compare the options in the questionnaire before you combine the columns." : "Values are unchanged. Combine the columns before analysis."))
+            if (any(lev:==1)) rep = rep \ (outname, stubs[k]+"__*", "option texts", "note", _suso_apvers(ver[have]), "0", "Column " + _suso_aplist(select(dlev, lev:==1), "; "),
+                (any(nh[selectindex(lev:==1),.]) ? "The labels of " + _suso_apvers(select(ver, colsum(nh[selectindex(lev:==1),.]):>0)) + " do not show the option, so their answers were not compared. The other answers come from one meaning only." : "Records with answers come from one meaning only; the variable label shows that one."))
+        }
+        // Ordered questions hold ranks (1, 2, 3 ...), unordered ones only 0 and 1. The columns
+        // 0, 1, 2 ... of a combobox hold the codes of its answers, and those of a linked question
+        // the codes of the chosen items. A column that a list made text has these numbers as text.
+        X = J(st_nobs(), cols(w), .)
+        for (j=1; j<=cols(w); j++) X[.,j] = (st_isstrvar(U[w[j]]) ? strtoreal(st_sdata(., U[w[j]])) : st_data(., U[w[j]]))
+        at = cb = J(1,K,0)   // at: 1 ranks, 2 only 0 and 1, 3 codes; cb: columns as a combobox has them
+        for (i=1; i<=K; i++) {
+            if (!seen[i] | cut[i]==2) continue
+            r = selectindex(Hall[.,i])
+            if (all(codes[r]:==(0::length(r)-1))) cb[i] = cut[i] | all(Tcut[r,i]:==strofreal(codes[r]))
+            r = selectindex(V:==ver[i])
+            if (!length(r)) continue
+            x  = rowmax(X[r,.]:*(X[r,.]:<.))
+            w1 = max(x)
+            w2 = max(rowsum(X[r,.]:==1))
+            // Ranks have no gap: the highest one is the number of chosen options.
+            if (cb[i] & any((x:<.) :& (x:>rowsum((X[r,.]:>0) :& (X[r,.]:<.))))) at[i] = 3
+            else if (w1>=2 & w1<.) at[i] = 1
+            else if (w2>=2)        at[i] = 2
+        }
+        g = seen :& ((at:==2) :| (!cb :& ((cut:==0)' :| (at:==1))))
+        if (any(at:==3) & any(g)) rep = rep \ (outname, stubs[k]+"__*", "question type", "check", _suso_apvers(ver[have]), "", "Codes of the chosen answers in " + _suso_apvers(select(ver, at:==3)) + ", one column for each option in " + _suso_apvers(select(ver, g)), "Values are unchanged. Analyse the versions separately, or recode first.")
+        // The labels of a linked question are empty: a version with labels has options, also when they are cut off.
+        g = seen :& ((cut:==0)' :| ((cut:==1)' :& any(seen :& (cut:==2)' :& (stem:=="")')))
+        h = g :& (at:==3)
+        g = g :& (at:!=3)
+        if (any(seen :& (cut:==2)') & any(g :| h)) rep = rep \ (outname, stubs[k]+"__*", "question type", "check", _suso_apvers(ver[have]), "", "No option in the labels of " + _suso_apvers(select(ver, seen :& (cut:==2)')) + " (a linked question)" + (any(g) ? ", one column for each option in " + _suso_apvers(select(ver, g)) : "") + (any(h) ? ", codes of the chosen answers in " + _suso_apvers(select(ver, h)) : ""), "Values are unchanged. Analyse the versions separately, or recode first.")
+        if (any(at:==1) & any(at:==2)) rep = rep \ (outname, stubs[k]+"__*", "question type", "check", _suso_apvers(ver[have]), "", "Ranks (1, 2, 3 ...) in " + _suso_apvers(select(ver, at:==1)) + ", only 0 and 1 in " + _suso_apvers(select(ver, at:==2)), "Values are unchanged. In all versions a value above 0 means that the option was chosen.")
+    }
+    if (cuts!="") rep = rep \ (outname, "", "cut labels", "note", _suso_apvers(ver), "", "The labels of these multi-select questions have 80 characters, the most that an export holds: " + _suso_apcut(cuts, 1500), "A changed option may not be visible. Compare these options in the questionnaire.")
+
+    // 7. A roster that is nested differently has other row identifiers.
+    if (!main & !sys & K>1) {
+        L = J(1,K,"")
+        for (i=1; i<=K; i++) {
+            names = _suso_apids(P[i]->nm)
+            if (cols(names)) L[i] = invtokens(sort(strlower(names'),1)')
+        }
+        if (any(L:!=L[1])) {
+            d = ""
+            only = uniqrows(L')'
+            for (i=1; i<=cols(only); i++) d = d + (i>1 ? "; " : "") + (only[i]=="" ? "none" : only[i]) + " in " + _suso_apvers(select(ver, L:==only[i]))
+            rep = rep \ (outname, "", "roster identifiers", "check", _suso_apvers(ver), strofreal(st_nobs(), "%15.0g"), "Row identifiers: " + d, "All identifiers are kept; those a version does not have are missing in it.")
+        }
+    }
+
+    // 8. The same interview in two versions would be counted twice.
+    if (main & K>1 & anyof(strlower(U), "interview__id") & st_nobs()) {
+        s = U[selectindex(strlower(U):=="interview__id")[1]]
+        if (st_isstrvar(s)) {
+            B = st_sdata(., s)
+            ord = order((B, strofreal(V, "%12.0f")), (1,2))
+            B = B[ord]
+            x = V[ord]
+            if (rows(B)>1) {
+                r = selectindex((B[2::rows(B)]:==B[1::rows(B)-1]) :& (x[2::rows(B)]:!=x[1::rows(B)-1]) :& (B[2::rows(B)]:!=""))
+                if (length(r)) _suso_apstop(459, (strofreal(length(r)) + " interview(s) are in the export of more than one version, for example " + B[r[1]+1] + " in " + _suso_apvers((x[r[1]], x[r[1]+1])) + "." \
+                    "One interview belongs to one version, so the same export was probably given twice. Nothing was written."))
+            }
+        }
+    }
+
+    // Where each question is, to find questions that moved to another file.
+    if (!sys) {
+        T = J(nu, 4, "")
+        k = 0
+        for (u=1; u<=nu; u++) {
+            low = strlower(U[u])
+            if (strmatch(low, "*__id") | strmatch(low, "*__key") | anyof(("interview__status","sssys_irnd","has__errors"), low)) continue
+            s = U[u]
+            if (_suso_apoption(s, stub="", code=.)) s = stub + "__#"
+            k++
+            T[k,.] = (strlower(s), outname, s, "," + invtokens(strofreal(ver[selectindex(W[.,u]')], "%12.0g"), ",") + ",")
+        }
+        if (k) pres = pres \ T[|1,1 \ k,4|]
+    }
+
+    first = st_nobs()
+    if (st_global("_dta[note0]")!="") (void) _suso_apcmd("notes drop _dta")
+    _suso_apdo("save " + _suso_apq(tmp) + ", replace emptyok", "save a temporary file")
+    return(first)
+}
+
+// Question texts that changed between versions.
+void _suso_apwording(string scalar outname, string scalar name, string colvector L, real rowvector ver, string matrix rep)
+{
+    string colvector Z, done, B
+    real scalar      i
+    if (rows(L)<2) return
+    Z = _suso_apnorm(L)
+    if (all(Z:==Z[1])) return
+    done = B = J(0,1,"")
+    for (i=1; i<=rows(L); i++) {
+        if (anyof(done, Z[i])) continue
+        done = done \ Z[i]
+        B = B \ (char(34) + ustrtrim(L[i]) + char(34) + " in " + _suso_apvers(select(ver, (Z:==Z[i])')))
+    }
+    rep = rep \ (outname, name, "question text", "note", _suso_apvers(ver), "", _suso_aplist(B, "; "), "The variable label is the one of the newest version.")
+}
+
+pointer(struct _suso_apfile scalar) scalar _suso_apptr(struct _suso_apfile scalar F)
+{
+    struct _suso_apfile scalar G
+    G = F
+    return(&G)
+}
+
+// 1 for each element of a that is also in b.
+real rowvector _suso_apin(real rowvector a, real rowvector b)
+{
+    real rowvector r
+    real scalar    i
+    r = J(1, cols(a), 0)
+    for (i=1; i<=cols(a); i++) r[i] = anyof(b, a[i])
+    return(r)
+}
+
+// A question that is in one file in some versions and in another file in the others.
+// pres: name in lower case, file, name, versions. mainname: the appended main file.
+void _suso_apmoved(string matrix pres, string scalar mainname, string matrix fv, string matrix rep)
+{
+    string matrix    S, R
+    string colvector f, B, sets, nm
+    string rowvector v, all
+    string scalar    s, d
+    real scalar      i, j, k, apart
+    transmorphic     F, G, T
+    if (rows(pres)<2) return
+    S = uniqrows(pres)
+    // The versions that have each file, also without rows in it.
+    F = asarray_create()
+    asarray_notfound(F, "")
+    for (i=1; i<=rows(fv); i++) asarray(F, fv[i,1], fv[i,2])
+    G = asarray_create()
+    T = asarray_create()
+    asarray_notfound(G, J(0,1,""))
+    asarray_notfound(T, "")
+    for (i=1; i<=rows(S); i=j+1) {
+        j = i
+        while (j<rows(S)) {
+            if (S[j+1,1]!=S[i,1]) break
+            j++
+        }
+        R = S[|i,1 \ j,4|]
+        f = uniqrows(R[.,2])
+        if (rows(f)<2) continue
+        all = J(1,0,"")
+        B = J(rows(f),1,"")
+        for (k=1; k<=rows(f); k++) {
+            v = tokens(subinstr(invtokens(select(R[.,4], R[.,2]:==f[k])', " "), ",", " "))
+            v = uniqrows(v')'
+            all = all, v
+            B[k] = f[k] + ".dta in " + _suso_apvers(strtoreal(v))
+        }
+        // In the same version two files can share a name part; that is no move.
+        if (rows(uniqrows(all'))<cols(all)) continue
+        // The spelling in the newest version.
+        k = max(strtoreal(all))
+        nm = select(R[.,3], strpos(R[.,4], "," + strofreal(k, "%12.0g") + ","):>0)
+        // Rosters that no version has together can be one roster with a new name.
+        apart = !anyof(f, mainname)
+        if (apart) {
+            s = ""
+            for (k=1; k<=rows(f); k++) s = s + invtokens(uniqrows(tokens(subinstr(asarray(F, f[k]), ",", " "))')') + " "
+            apart = rows(uniqrows(tokens(s)'))==cols(tokens(s))
+        }
+        if (apart) {
+            s = invtokens(f', "/")
+            asarray(G, s, asarray(G, s) \ nm[1])
+            asarray(T, s, asarray(T, s) + invtokens(all, " ") + " ")
+        }
+        else rep = rep \ (f[1], nm[1], "moved question", "check", _suso_apvers(strtoreal(all)), "", "In " + invtokens(B', ", "), "It stays in both files, because the rows are of another kind. Combine it by hand.")
+    }
+    sets = sort(asarray_keys(G), 1)
+    for (i=1; i<=rows(sets); i++) {
+        f  = tokens(subinstr(sets[i], "/", " "))'
+        nm = asarray(G, sets[i])
+        d  = ""
+        for (k=1; k<=rows(f); k++) d = d + (k>1 ? ", " : "") + f[k] + ".dta in " + _suso_apvers(strtoreal(tokens(subinstr(asarray(F, f[k]), ",", " "))))
+        rep = rep \ (f[1], (rows(nm)==1 ? nm[1] : ""), "moved question", "check", _suso_apvers(strtoreal(tokens(asarray(T, sets[i])))), "",
+            d + ": " + strofreal(rows(nm)) + " question(s) in common: " + _suso_aplist(nm, " "),
+            "All files are kept. If the roster was only renamed, give its __id the same name and append the files.")
+    }
+}
+
+// 1 for //server or //server/share, which no program can create as a folder.
+real scalar _suso_apshare(string scalar d) return(ustrregexm(d, "^//[^/]*(/[^/]*)?$"))
+
+// Create a folder and the folders above it.
+void _suso_apmkdir(string scalar d)
+{
+    string scalar up
+    if (direxists(d)) return
+    if (fileexists(d)) _suso_apstop(602, d + " is a file. Choose another folder in appendto().")
+    up = strrpos(d, "/") ? substr(d, 1, strrpos(d, "/")-1) : ""
+    if (up!="" & substr(up,-1,1)!=":" & !_suso_apshare(d)) _suso_apmkdir(up)
+    if (_mkdir(d, 1)) if (!direxists(d)) _suso_apstop(693, "cannot create the folder " + d + ".")
+}
+
+// append__report.dta: what differs between the versions and what was done.
+void _suso_apreport(string matrix rep, string scalar report)
+{
+    string matrix R
+    real scalar   j
+    string rowvector names, labels
+    (void) _suso_apcmd("clear")
+    // The row number keeps rows of one file in their order.
+    R = rows(rep) ? rep[order((rep[.,4], rep[.,1], strofreal(1::rows(rep), "%012.0f")), (1,2,3)), (4,1,2,3,5,7,8,6)] : J(0,8,"")
+    names  = ("level","file","variable","kind","versions","detail","action")
+    labels = ("check: decide before analysis; note: for information","Appended file","Variable","What differs","Versions concerned","What differs in which version","What suso did")
+    if (rows(R)) st_addobs(rows(R))
+    suso_newstr(names, R[.,1..7])
+    j = st_addvar("double", "records")
+    st_varformat(j, "%12.0fc")
+    if (rows(R)) st_store(., j, strtoreal(R[.,8]))
+    for (j=1; j<=7; j++) st_varlabel(names[j], labels[j])
+    st_varlabel("records", "Records concerned")
+    _suso_apdo("order records, after(versions)", "write the report")
+    j = _suso_apcmd("save " + _suso_apq(report) + ", replace emptyok")
+    if (j) _suso_apstop(j, ("could not write " + report + " (rc=" + strofreal(j) + ")." \ "The appended data files in this folder are complete, but the report of their differences is missing." \ "Correct the cause and run the command again."))
+}
+
+string scalar _suso_apesc(string scalar s) return(subinstr(s, "{", "{c -(}"))
+
+void _suso_apshow(real colvector ver, real colvector nint, string colvector out, real colvector nrow, string colvector M, string matrix rep, string scalar dir)
+{
+    real scalar    i, n, w
+    real colvector o
+    string matrix  R
+    printf("{txt}\n")
+    printf("{txt}suso: appended {res}%g{txt} version(s) into {res}%s\n", rows(ver), _suso_apesc(dir))
+    o = order(ver, 1)
+    printf("{txt}  %10s  %12s\n", "Version", "Interviews")
+    for (i=1; i<=rows(o); i++) printf("{res}  %10.0f  %12.0fc%s\n", ver[o[i]], nint[o[i]], nint[o[i]] ? "" : "{txt}   (no interviews in this export)")
+    w = max((12, max(strlen(out))))
+    printf("{txt}  %-" + strofreal(w) + "s  %12s   %s\n", "File", "Rows", "Rows from")
+    for (i=1; i<=rows(out); i++) printf("{res}  %-" + strofreal(w) + "s  %12.0fc   {txt}%s\n", out[i], nrow[i], M[i]=="" ? "no version" : M[i])
+    printf("{txt}  Each row has its version in {res}questionnaire__version{txt}.\n")
+    R = rows(rep) ? select(rep, rep[.,4]:=="check") : J(0,8,"")
+    n = rows(R)
+    if (n) {
+        printf("{txt}\n  {res}%g{txt} difference(s) to check before analysis:\n", n)
+        for (i=1; i<=min((n,20)); i++) {
+            printf("{p 4 8 2}{res}%s{txt}: %s. %s{p_end}\n", R[i,1] + (R[i,2]=="" ? "" : ", " + R[i,2]) + " (" + R[i,3] + ")", _suso_apesc(_suso_apcut(R[i,7], 300)), _suso_apesc(R[i,8]))
+        }
+        if (n>20) printf("{txt}    and %g more\n", n-20)
+    }
+    else printf("{txt}  No difference between the versions needs a decision.\n")
+    if (rows(rep)) if (anyof(rep[.,3], "cut labels")) printf("{txt}  Some multi-select labels are cut at 80 characters, so a changed option may not be visible (note {res}cut labels{txt}).\n")
+    n = rows(rep) - n
+    printf("{txt}  All differences (%g to check, %g for information) are in {res}append__report.dta\n", rows(R), n)
+}
+
+// Version and questionnaire of one export: from export__info.json, or else its name.
+void _suso_apident(string scalar lname, string scalar lfolder, string scalar lman)
+{
+    string scalar f, s, q, b, id
+    q = char(34)
+    st_local("ap_v", "")
+    st_local("ap_id", "")
+    st_local("ap_from", "")
+    f = st_local(lfolder) + "/export__info.json"
+    // In a folder that got another export later, the file can be of that export.
+    s = direxists(st_local(lname)) ? _suso_apsta(st_local(lfolder)) : ""
+    b = direxists(st_local(lname)) ? _suso_apcrc(st_local(lfolder) + "/.suso-manifest.json") : ""
+    if (fileexists(f) & (b=="" | b==_suso_apcrc(s))) {
+        s = st_local(lman)=="" ? q+"export__info.json"+q : suso_filetext(st_local(lman))
+        if (strpos(s, q+"export__info.json"+q)) {
+            s = suso_filetext(f)
+            if (ustrregexm(s, q+"QuestionnaireId"+q+"\s*:\s*"+q+"([^"+q+"]*)\x24([0-9]+)"+q, 1)) {
+                st_local("ap_v", ustrregexs(2))
+                id = strlower(subinstr(ustrregexs(1), "-", ""))
+                st_local("ap_id", id)
+                st_local("ap_from", "export__info.json")
+                return
+            }
+        }
+    }
+    b = subinstr(st_local(lname), "\", "/")
+    while (strlen(b)>1 & substr(b,-1,1)=="/") b = substr(b, 1, strlen(b)-1)
+    b = substr(b, strrpos(b, "/")+1, .)
+    // At most six digits: a longer number is a date or a time stamp.
+    if (ustrregexm(b, "_v?0*([1-9][0-9]{0,5})_STATA(_|\.|$)", 1))  st_local("ap_v", ustrregexs(1))
+    else if (ustrregexm(b, "_v0*([1-9][0-9]{0,5})(\.zip)?$", 1)) st_local("ap_v", ustrregexs(1))
+    if (st_local("ap_v")!="") st_local("ap_from", "its name")
+}
+
+// One more export to append: version, folder, manifest, name.
+void _suso_apadd(string scalar v, string scalar lfolder, string scalar lman, string scalar lname)
+{
+    external string matrix SUSO_APSRC
+    string rowvector r
+    r = (v, st_local(lfolder), st_local(lman), st_local(lname))
+    SUSO_APSRC = cols(SUSO_APSRC)==4 ? SUSO_APSRC \ r : r
+}
+
+// Version numbers in ascending order as a macro list; no numbers give an empty text.
+string scalar _suso_apnums(real matrix v)
+{
+    if (!length(v)) return("")
+    return(invtokens(strofreal(sort(vec(v),1)', "%12.0g")))
+}
+
+// 1 when a folder has .dta files.
+real scalar _suso_apholds(string scalar d)
+{
+    if (!direxists(d)) return(0)
+    return(rows(_suso_apdta(d))>0)
+}
+
+// Size of a file in bytes; missing when it cannot be read.
+real scalar _suso_apsize(string scalar f)
+{
+    real scalar h, n
+    h = _fopen(f, "r")
+    if (h<0) return(.)
+    fseek(h, 0, 1)
+    n = ftell(h)
+    fclose(h)
+    return(n)
+}
+
+// The .dta files of a folder.
+string colvector _suso_apdta(string scalar d)
+{
+    string colvector f
+    f = dir(d, "files", "*")
+    if (!rows(f)) return(J(0,1,""))
+    f = select(f, strlower(substr(f,-4,.)):==".dta")
+    return(rows(f) ? sort(f, 1) : J(0,1,""))
+}
+
+// The manifest of the last extraction into a folder that brought .dta files, or "". A later
+// extraction can be of another type, such as paradata, and of another version.
+string scalar _suso_apsta(string scalar d)
+{
+    string colvector f
+    string scalar    s, t, best, q
+    real scalar      i
+    q = char(34)
+    s = d + "/.suso-manifest.json"
+    if (!fileexists(s)) return("")
+    if (strpos(strlower(suso_filetext(s)), ".dta" + q + "," + q + "bytes" + q)) return(s)
+    best = t = ""
+    f = direxists(d + "/.suso-manifests") ? dir(d + "/.suso-manifests", "files", "*.json") : J(0,1,"")
+    for (i=1; i<=rows(f); i++) {
+        s = suso_filetext(d + "/.suso-manifests/" + f[i])
+        if (!strpos(strlower(s), ".dta" + q + "," + q + "bytes" + q)) continue
+        if (!ustrregexm(s, q + "completed_utc" + q + ":" + q + "([^" + q + "]+)")) continue
+        if (ustrregexs(1)<=t) continue
+        t = ustrregexs(1)
+        best = d + "/.suso-manifests/" + f[i]
+    }
+    return(best)
+}
+
+// Check sum of export__info.json in a manifest; "" when it is not there.
+string scalar _suso_apcrc(string scalar f)
+{
+    string scalar q
+    q = char(34)
+    if (!fileexists(f)) return("")
+    if (!ustrregexm(suso_filetext(f), q + "path" + q + ":" + q + "export__info.json" + q + "," + q + "bytes" + q + ":[0-9]+," + q + "crc32" + q + ":" + q + "([0-9a-f]+)")) return("")
+    return(ustrregexs(1))
+}
+
+// That manifest, or "" when the folder has none or its files were replaced since then.
+// A folder can hold older files of another version.
+string scalar _suso_apman(string scalar d)
+{
+    string scalar    f, man, q, p
+    string colvector files
+    real scalar      i, k, n
+    f = _suso_apsta(d)
+    if (f=="") return("")
+    man   = suso_filetext(f)
+    files = _suso_apdta(d)
+    q = char(34)
+    n = 0
+    for (i=1; i<=rows(files); i++) {
+        p = q + "path" + q + ":" + q + files[i] + q + "," + q + "bytes" + q + ":"
+        k = strpos(man, p)
+        if (!k) continue
+        n++
+        if (!ustrregexm(substr(man, k+strlen(p), 20), "^([0-9]+)")) return("")
+        if (strtoreal(ustrregexs(1))!=_suso_apsize(d + "/" + files[i])) return("")
+    }
+    return(n ? f : "")
+}
+
+// An empty test file in a folder: its name, or "" when suso cannot write there.
+string scalar _suso_approbe(string scalar d)
+{
+    string scalar s
+    real scalar   h
+    s = pathbasename(st_tempfilename())
+    // One that could not be deleted is still there, and Stata uses its names again.
+    while (fileexists(d + "/" + s)) s = pathbasename(st_tempfilename())
+    h = _fopen(d + "/" + s, "w")
+    if (h<0) return("")
+    fclose(h)
+    return(s)
+}
+
+// Remove the test file; where files cannot be deleted, say that it stays.
+void _suso_apunprobe(string scalar d, string scalar s)
+{
+    (void) _unlink(d + "/" + s)
+    if (fileexists(d + "/" + s)) printf("{txt}suso: files cannot be deleted in {res}%s{txt}; the empty test file {res}%s{txt} stays there.\n", _suso_apesc(d), s)
+}
+
+// A folder for the appended files that can never work is refused before the first export.
+void _suso_apearly(string scalar ldir, string scalar lbase, string scalar vers)
+{
+    string scalar    d, b, s
+    string rowvector v
+    string colvector made
+    real scalar      i, j, k
+    d = _suso_apdir(st_local(ldir))
+    b = st_local(lbase)
+    v = tokens(vers)
+    for (i=1; i<=cols(v); i++) {
+        if (_suso_pathkey(d)==_suso_pathkey(b + "_v" + v[i])) _suso_apstop(198, "appendto() is the folder of version " + v[i] + " (" + d + "). Choose another folder.")
+    }
+    // Try to create it, and remove at once what is new: no later stop has to clean up.
+    made = J(0,1,"")
+    while (d!="" & !direxists(d)) {
+        made = made \ d
+        if (_suso_apshare(d)) break
+        d = strrpos(d, "/") ? substr(d, 1, strrpos(d, "/")-1) : ""
+    }
+    // "new/" is there as soon as "new" is made: a name with a double slash is no failure.
+    for (i=rows(made); i>=1; i--) if (_mkdir(made[i], 1)) if (!direxists(made[i])) break
+    for (j=i+1; j<=rows(made); j++) (void) _rmdir(made[j])
+    if (i>=1) _suso_apstop(693, "cannot create the folder " + made[i] + ". Choose another folder in appendto().")
+    if (rows(made)) return
+    // It exists: can suso write in it, and is it another name of the folder of a version?
+    s = _suso_approbe(d)
+    if (s=="") _suso_apstop(603, "cannot write in the folder " + d + ". Choose another folder in appendto().")
+    k = 0
+    for (i=1; i<=cols(v); i++) if (fileexists(b + "_v" + v[i] + "/" + s)) k = i
+    _suso_apunprobe(d, s)
+    if (k) _suso_apstop(198, "appendto() is another name of the folder of version " + v[k] + " (" + d + "). Choose another folder.")
+}
+
+// A path that does not depend on the working folder; no character in it is expanded.
+string scalar _suso_apfull(string scalar f)
+{
+    string scalar p
+    if (f=="") return("")
+    p = subinstr(f, "\", "/")
+    return(substr(p,2,1)!=":" & substr(p,1,1)!="/" ? st_global("c(pwd)") + "/" + p : p)
+}
+
+// The folder with the name of an archive, beside it. Only a dot in the file name starts an extension.
+string scalar _suso_apbeside(string scalar f)
+{
+    real scalar k
+    k = strrpos(f, ".")
+    return(k>strrpos(f, "/")+1 ? substr(f, 1, k-1) : f + "_extracted")
+}
+
+string scalar _suso_apdir(string scalar d0)
+{
+    string scalar d
+    d = subinstr(d0, "\", "/")
+    while (strlen(d)>1 & substr(d,-1,1)=="/") d = substr(d, 1, strlen(d)-1)
+    return(d)
+}
+
+// All files of all versions. The sources are the rows of SUSO_APSRC:
+// version, folder, manifest of the extraction ("" when there is none), what the user named.
+void _suso_aprun(string scalar lout, string scalar lreplace)
+{
+    external string matrix SUSO_APSRC
+    pointer(struct _suso_apfile scalar) rowvector Q, P
+    real scalar       i, j, k, K, n, w
+    real colvector    ver, ninterviews, nfile
+    string colvector  files, tmp, out, mainof, keys, r
+    string matrix     S, rep, pres, M, fv
+    string scalar     dir, man, base, s, report, old, a
+    real rowvector    g, h, have
+    transmorphic      ids
+
+    dir = _suso_apdir(st_local(lout))
+    S = SUSO_APSRC
+    S = S[order(strtoreal(S[.,1]), -1), .]
+    ver = strtoreal(S[.,1])
+    K = rows(S)
+    for (i=1; i<=K; i++) {
+        if (_suso_pathkey(dir)==_suso_pathkey(S[i,2])) _suso_apstop(198, "appendto() is the folder of one of the exports (" + dir + "). Choose another folder, so that the export stays as it is.")
+    }
+    // The same folder can have another name (a link, a short name): a file shows it.
+    if (direxists(dir)) {
+        a = _suso_approbe(dir)
+        if (a=="") _suso_apstop(603, "cannot write in the folder " + dir + ".")
+        s = ""
+        for (i=1; i<=K; i++) if (fileexists(S[i,2] + "/" + a)) s = S[i,2]
+        _suso_apunprobe(dir, a)
+        if (s!="") _suso_apstop(198, "appendto() is another name of the folder " + s + ", which has one of the exports. Choose another folder, so that the export stays as it is.")
+    }
+    ids = asarray_create()
+    ninterviews = J(K,1,0)
+    mainof = J(K,1,"")
+    Q = J(1,0,NULL)
+    rep = J(0,8,"")
+    pres = J(0,4,"")
+    fv = J(0,2,"")
+
+    // Describe every file before anything is appended.
+    for (i=1; i<=K; i++) {
+        files = _suso_apdta(S[i,2])
+        if (S[i,3]!="" & rows(files)) {
+            // Only what was extracted last; the folder may have older files too.
+            man = suso_filetext(S[i,3])
+            r = select(files, strpos(man, char(34) :+ files :+ char(34)):==0)
+            files = select(files, strpos(man, char(34) :+ files :+ char(34)):>0)
+            if (rows(r) & direxists(S[i,4])) printf("{txt}suso: note: files in %s that are not from its last extraction are left out: {res}%s\n", _suso_apesc(S[i,4]), _suso_apesc(invtokens(r', ", ")))
+        }
+        if (!rows(files)) _suso_apstop(601, ("no Stata files (.dta) in " + S[i,4] + "." \ "Give exports of type STATA."))
+        n = cols(Q)
+        for (j=1; j<=rows(files); j++) {
+            base = substr(files[j], 1, strlen(files[j])-4)
+            if (strlower(base)=="append__report") continue
+            Q = Q, _suso_apptr(_suso_apmeta(S[i,2]+"/"+files[j], base, ver[i]))
+        }
+        // The main file has no roster identifier; its name can change between versions.
+        have = J(1,0,.)
+        for (j=n+1; j<=cols(Q); j++) {
+            if (_suso_apsys(Q[j]->base) | cols(_suso_apids(Q[j]->nm)) | !anyof(strlower(Q[j]->nm), "interview__id")) continue
+            have = have, j
+        }
+        if (cols(have)>1) {
+            g = J(1,0,.)
+            for (j=1; j<=cols(have); j++) if (anyof(strlower(Q[have[j]]->nm), "sssys_irnd") | anyof(strlower(Q[have[j]]->nm), "interview__status")) g = g, have[j]
+            if (cols(g)==1) have = g
+        }
+        if (cols(have)!=1) _suso_apstop(459, ((cols(have) ? "more than one possible main file" : "no main file (one row for each interview)") + " in " + S[i,4] + "." \
+            "Give the complete, unchanged STATA export of each version."))
+        Q[have]->main = 1
+        Q[have]->key  = char(1)
+        mainof[i] = Q[have]->base
+        ninterviews[i] = Q[have]->N
+    }
+
+    // The newest version names the files.
+    keys = J(0,1,"")
+    for (j=1; j<=cols(Q); j++) if (!anyof(keys, Q[j]->key)) keys = keys \ Q[j]->key
+    // The main file first: the rosters are compared with its interviews.
+    if (rows(keys)>1) keys = char(1) \ select(keys, keys:!=char(1))
+    out = tmp = J(rows(keys),1,"")
+    nfile = J(rows(keys),1,0)
+    M = J(rows(keys),1,"")
+    for (k=1; k<=rows(keys); k++) {
+        P = J(1,0,NULL)
+        for (j=1; j<=cols(Q); j++) if (Q[j]->key==keys[k]) P = P, Q[j]
+        base = P[1]->base
+        w = 1
+        while (anyof(strlower(out), strlower(base))) base = P[1]->base + "_" + strofreal(++w)
+        out[k] = base
+        tmp[k] = st_tempfilename()
+        h = J(1,0,.)
+        for (j=1; j<=cols(P); j++) if (P[j]->N>0) h = h, P[j]->ver
+        M[k] = _suso_apvers(h)
+        nfile[k] = _suso_apone(P, base, tmp[k], rep, pres, ids)
+        g = J(1,0,.)
+        for (j=1; j<=cols(P); j++) g = g, P[j]->ver
+        fv = fv \ (base, "," + invtokens(strofreal(g, "%12.0g"), ",") + ",")
+        if (w>1) rep = rep \ (base, "", "file name", "note", _suso_apvers(g), "", P[1]->base + ".dta in " + _suso_apvers(g) + " is written as " + base + ".dta", "Another appended file has the name " + P[1]->base + ".dta.")
+        if (cols(P)<K) rep = rep \ (base, "", "file", "note", _suso_apvers(g), "", "Not in the export of " + _suso_apvers(select(ver', !_suso_apin(ver', g))), "The appended file has the rows of the versions that have it.")
+        if (P[1]->main & any(strlower(mainof):!=strlower(mainof[1]))) {
+            r = J(K,1,"")
+            for (i=1; i<=K; i++) r[i] = mainof[i] + " in " + _suso_apvers(ver[i])
+            rep = rep \ (base, "", "main file", "note", _suso_apvers(ver'), "", invtokens(r', ", "), "The files are appended under the newest name.")
+        }
+    }
+    _suso_apmoved(pres, out[1], fv, rep)
+
+    // Everything worked: write the files, and the report last.
+    if (!direxists(dir)) _suso_apmkdir(dir)
+    report = dir + "/append__report.dta"
+    // _unlink() can report success for a file that another program holds: look again.
+    (void) _unlink(report)
+    if (rows(dir(dir, "files", "append__report.dta"))) _suso_apstop(608, ("cannot replace " + report + ". Is it open in another program?" \ "Nothing was written."))
+    for (k=1; k<=rows(keys); k++) {
+        s = dir + "/" + out[k] + ".dta"
+        i = _suso_apcmd("copy " + _suso_apq(tmp[k]) + " " + _suso_apq(s) + (st_local(lreplace)!="" ? ", replace" : ""))
+        if (i) _suso_apstop(i, ("could not write " + s + " (rc=" + strofreal(i) + ")." \ "The appended files in this folder are not complete. Correct the cause and run the command again."))
+    }
+    _suso_apreport(rep, report)
+
+    // Files that an earlier run left in the folder are named, never deleted.
+    old = ""
+    files = _suso_apdta(dir)
+    for (j=1; j<=rows(files); j++) {
+        a = strlower(substr(files[j],1,strlen(files[j])-4))
+        if (a!="append__report" & !anyof(strlower(out), a)) old = old + (old=="" ? "" : ", ") + files[j]
+    }
+    if (old!="") printf("{txt}suso: note: these files in the folder are not from this append: {res}%s\n", subinstr(old, "{", "{c -(}"))
+
+    // Results.
+    _suso_apshow(ver, ninterviews, out, nfile, M, rep, dir)
+    st_local("ap_dir", dir)
+    st_local("ap_main", dir + "/" + out[1] + ".dta")
+    st_local("ap_report", report)
+    st_local("ap_files", invtokens(sort(out,1)'))
+    st_local("ap_versions", _suso_apnums(ver))
+    st_local("ap_empty", _suso_apnums(select(ver, ninterviews:==0)))
+    st_local("ap_ninterviews", strofreal(sum(ninterviews), "%15.0g"))
+    st_local("ap_nfiles", strofreal(rows(keys)))
+    st_local("ap_nver", strofreal(K))
+    st_local("ap_ncheck", strofreal(sum(rep[.,4]:=="check")))
+    st_local("ap_nnote",  strofreal(sum(rep[.,4]:=="note")))
 }
 
 end

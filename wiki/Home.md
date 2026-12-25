@@ -2,9 +2,9 @@
 
 **[Open the interactive HTML wiki](index.html)** — light theme, search, clear navigation, and copyable examples. Download the repository and open the file in a browser; it works offline.
 
-`suso` connects Stata to Survey Solutions and turns exported paradata into offline fieldwork quality reports. This wiki documents **v1.8.0** (`2026-12-24-FULLREVIEW`, Java backend `1.8.0`), the result of a review of every command.
+`suso` connects Stata to Survey Solutions and turns exported paradata into offline fieldwork quality reports. This wiki documents **v1.9.0** (`2026-12-25-VERSIONS`, Java backend `1.8.0`). New: [all versions of a questionnaire in one appended data set](Exports-and-Backups.md#append-several-versions-of-one-questionnaire).
 
-**When you update:** type `discard` before `net install`, because the Java file changed ([details](Getting-Started.md)). Make old HTML reports again. Some results differ from v1.7.43: the [changelog](../CHANGELOG_LOCAL.md) lists the changes in numbers first, and the [methods note](../METHODS_v1.8.0.md) gives every rule. New for fieldwork: [back-checks](Reports-and-Data-QC.md#back-checks), a [comparison of interviewers](Reports-and-Data-QC.md#compare-interviewers) with their workload, and a [rule for long pauses](Reports-and-Data-QC.md#investigate-pauses-and-interview-time-anomalies). New server commands: [`graphql`](Command-Reference.md#raw-requests), [`whoami`](Command-Reference.md#top-level-commands-and-aliases), [`interview search`, `count` and `gps`](Command-Reference.md#interviews), [`calendar list`](Command-Reference.md#calendar), [`questionnaire items`](Command-Reference.md#questionnaires), [`assignment downsize` and `setstatus`](Command-Reference.md#assignments).
+**When you update from v1.7.43 or earlier:** type `discard` before `net install`, because the Java file changed ([details](Getting-Started.md)). Make old HTML reports again. Some results differ from v1.7.43: the v1.8.0 part of the [changelog](../CHANGELOG_LOCAL.md) lists the changes in numbers first, and the [methods note](../METHODS_v1.8.0.md) gives every rule. New for fieldwork: [back-checks](Reports-and-Data-QC.md#back-checks), a [comparison of interviewers](Reports-and-Data-QC.md#compare-interviewers) with their workload, and a [rule for long pauses](Reports-and-Data-QC.md#investigate-pauses-and-interview-time-anomalies). New server commands: [`graphql`](Command-Reference.md#raw-requests), [`whoami`](Command-Reference.md#top-level-commands-and-aliases), [`interview search`, `count` and `gps`](Command-Reference.md#interviews), [`calendar list`](Command-Reference.md#calendar), [`questionnaire items`](Command-Reference.md#questionnaires), [`assignment downsize` and `setstatus`](Command-Reference.md#assignments).
 
 Use the command to manage assignments and interviews, retrieve questionnaires and exports, and analyse timing, removals and final-data quality. API workflows need a configured server and appropriate account permissions. Analysis of files already on disk works offline.
 
@@ -12,10 +12,11 @@ Use the command to manage assignments and interviews, retrieve questionnaires an
 
 | What you want to do | Read |
 | --- | --- |
-| Install the tested build and run your first command | [Getting started](Getting-Started.md) |
+| Install suso and run your first command | [Getting started](Getting-Started.md) |
 | Set credentials, questionnaire defaults, timeouts or a proxy | [Configuration](Configuration.md) |
 | Look up an API action and its options | [Command reference](Command-Reference.md) |
 | Download, extract or archive survey data | [Exports and backups](Exports-and-Backups.md) |
+| Append several versions of a questionnaire | [Exports and backups](Exports-and-Backups.md#append-several-versions-of-one-questionnaire) |
 | Calculate timing and flags or investigate removed answers | [Paradata analysis](Paradata-Analysis.md) |
 | Build a report, run Data QC or use the combined suite | [Reports and Data QC](Reports-and-Data-QC.md) |
 | Compare interviewers, or choose interviews to check again | [Reports and Data QC](Reports-and-Data-QC.md#back-checks) |
@@ -45,7 +46,7 @@ The checked-in [combined report preview](../examples/preview/paradata-example.ht
 
 ## Validation status
 
-All tests used made-up data and a mock server on the same computer, with StataNow 19.5 on Windows and Java 21. The ADO declares Stata 14.2 language mode and the JAR targets Java 11; other versions and systems were not tested. No live Survey Solutions server and no real export was used.
+**Version 1.9.0 has not been tested on a real server or with a real export.** All tests used made-up data and a mock server on the same computer, with StataNow 19.5 on Windows and Java 21. The ADO declares Stata 14.2 language mode and the JAR targets Java 11; other versions and systems were not tested. The rules, tests and limits of the new commands are in [APPEND_VERSIONS_QA.md](../APPEND_VERSIONS_QA.md).
 
 Behaviour flags are screening signals for review, not proof of a problem with an interview or an interviewer.
 

@@ -4,7 +4,7 @@
 
 ## Install
 
-The project contains `suso.ado`, `suso.sthlp` and `suso.jar`, with matching copies in `install/`. Use all three files from the same build. This package is v1.8.0. To install it from GitHub:
+The project contains `suso.ado`, `suso.sthlp` and `suso.jar`, with matching copies in `install/`. Use all three files from the same build. This package is v1.9.0. To install it from GitHub:
 
 ```stata
 discard
@@ -21,7 +21,7 @@ suso doctor, strict
 help suso
 ```
 
-`which suso` should identify `install/suso.ado` in this folder. `suso doctor, strict` should succeed and report ADO `1.8.0-FULLREVIEW` and backend `1.8.0`. Stata 17 and newer bring the Java that suso needs (11 or newer). In Stata 16, install a JDK 11 or newer and type `java set home "<its folder>"`. In Stata 14.2 and 15 only paradata commands on a `.tab` file work, without `qx()`. A successful diagnostic checks the local environment; it does not contact the survey server.
+`which suso` should identify `install/suso.ado` in this folder. `suso doctor, strict` should succeed and report ADO `1.9.0-VERSIONS` and backend `1.8.0`. Stata 17 and newer bring the Java that suso needs (11 or newer). In Stata 16, install a JDK 11 or newer and type `java set home "<its folder>"`. In Stata 14.2 and 15 only paradata commands on a `.tab` file work, without `qx()`. A successful diagnostic checks the local environment; it does not contact the survey server.
 
 For a persistent Stata installation, edit the example path to the local `install` directory:
 

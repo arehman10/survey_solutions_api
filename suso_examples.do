@@ -44,6 +44,10 @@ forvalues i = 1/60 {
 suso export download , id(`job') saving("survey_data.zip") replace
 * ... or all of the above in one line:
 * suso export get , type(STATA) saving("survey_data.zip") unzipw("pw") unzipto("data") replace
+* ... or every version of the questionnaire, appended (survey_appended has the files and append__report.dta):
+* suso export get , type(STATA) versions(all) saving("survey.zip") replace
+* ... or archives that you already have, without a server:
+* suso export append , files("survey_v1.zip" "survey_v2.zip") appendto("both") replace
 
 *--- 5) PARADATA QC (timing + behaviour flags) --------------------------------
 * suso paradata get , saving("paradata.zip")     // export -> download -> load events

@@ -2,7 +2,7 @@
 """Check that a suso package is consistent before it is released.
 
     python tools/check_release.py
-    python tools/check_release.py --zip release/suso_v1.8.0.zip
+    python tools/check_release.py --zip release/suso_v1.9.0.zip
 
 Checks: one version and build in the ADO header, about, doctor, version, help, package file,
 readme files and manifest; install/ equal to the package root; checksums; and the JAR built

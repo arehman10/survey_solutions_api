@@ -1,3 +1,26 @@
+# SuSo v1.9.0 — append several versions of one questionnaire (25 December 2026)
+
+Build `2026-12-25-VERSIONS`. The Java backend is unchanged (`1.8.0`), and no result of an existing command changes.
+
+**New: one appended data set for all versions of a questionnaire.**
+
+```stata
+suso export get , type(STATA) versions(all) saving("hh.zip") clear
+```
+
+- `versions()` in `suso export get` exports every version of the questionnaire, or those you name, and appends the main files,
+  the rosters and the system files. Each row has its version in `questionnaire__version`.
+- `suso export append` does the same with archives or folders that you already have, without a server.
+- Versions that differ are compared before anything is appended. Codes are never recoded. A code with two meanings gets a value
+  label that shows both, for example `Mobile money [v2] / Other [v1]`. A question that is a number in one version and a text in another
+  becomes text. `append__report.dta` lists every difference, and `r(n_conflicts)` says how many need a decision.
+- The same interview in two versions stops the command.
+- When suso unpacks an archive, a dollar sign or a backtick in the name of the archive or the folder is now read as it is.
+
+The rules are in [Exports and backups](wiki/Exports-and-Backups.md#append-several-versions-of-one-questionnaire); the tests and the limits
+are in [APPEND_VERSIONS_QA.md](APPEND_VERSIONS_QA.md). All tests used made-up data and a local mock server.
+**This version has not been tested on a real server or with a real export.**
+
 # SuSo v1.8.0 — full review of every command (24 December 2026)
 
 Build `2026-12-24-FULLREVIEW`, Java backend `1.8.0`. Every command and the Java backend were read, compared with the

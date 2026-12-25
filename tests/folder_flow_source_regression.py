@@ -19,7 +19,7 @@ class FolderFlowTests(unittest.TestCase):
         p = p.split('if "`verb\'"=="list" {', 1)[0]
         self.assertIn('syntax , FILE(string) [ UNZIPto(string) UNZIPW(string) ]', p)
         self.assertIn('confirm file', p)
-        self.assertIn('_suso_unzip , file(`"`file\'"\') dir(`"`unzipto\'"\') pwd(`"`macval(unzipw)\'"\')', p)
+        self.assertIn('_suso_unzip , file(`"`macval(file)\'"\') dir(`"`macval(unzipto)\'"\') pwd(`"`macval(unzipw)\'"\')', p)
         self.assertNotRegex(p, r'(?m)^\s*(?:_suso_call|_suso_export_get|import|use|clear|_suso_para_load)\b')
         self.assertNotIn('$SUSO_BASE', p)
         # The saved password must reach the option without macro expansion.

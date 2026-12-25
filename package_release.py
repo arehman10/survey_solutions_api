@@ -95,7 +95,7 @@ def package(repo: Path, output: Path, allowed_hosts: tuple = ()) -> Path:
     write_zip(repo / "ssc_submission.zip", ssc)
 
     entries: dict[str, bytes] = {}
-    roots = [*names, "README.md", "LICENSE", "CHANGELOG_LOCAL.md", "TEST_RESULTS.md", "DOWNLOAD_SAFETY.md", "METHODS_v1.8.0.md",
+    roots = [*names, "README.md", "LICENSE", "CHANGELOG_LOCAL.md", "TEST_RESULTS.md", "DOWNLOAD_SAFETY.md", "APPEND_VERSIONS_QA.md", "METHODS_v1.8.0.md",
              "build.sh", "build.bat", "rebuild_jar.ps1", "suso.jar.sha256",
              "suso_jar_base64.txt", "suso_examples.do", "ssc_submission.zip", "install/LICENSE"]
     for name in roots:

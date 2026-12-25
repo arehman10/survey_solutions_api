@@ -7,11 +7,11 @@ d and backups. It also reads paradata: timing and behaviour flags, removed
 d answers compared with the final data, an audit of the final data against
 d the questionnaire, and offline HTML reports with reading speed, question
 d order, GPS checks and the event history of each interview.
-d Build: 2026-12-24-FULLREVIEW (v1.8.0; Java backend 1.8.0).
+d Build: 2026-12-25-VERSIONS (v1.9.0; Java backend 1.8.0).
 d
 d Requires: Stata 17 or newer, or Stata 16 with Java 11 or newer. In Stata
 d 14.2 and 15 only paradata commands on a .tab file work, without qx().
-d Distribution-Date: 20261224
+d Distribution-Date: 20261225
 d Author: Attique Ur Rehman, The World Bank
 d Support: email attique@worldbank.org
 d

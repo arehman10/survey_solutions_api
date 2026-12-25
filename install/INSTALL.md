@@ -1,13 +1,15 @@
 # Installing the `suso` Stata package
 
 `suso` is a Stata client for the Survey Solutions (SuSo) REST API. This folder holds everything that is needed
-to install version 1.8.0. `net install` puts three files on your computer:
+to install version 1.9.0. `net install` puts three files on your computer:
 
 | File         | Purpose                                  |
 |--------------|------------------------------------------|
 | `suso.ado`   | the Stata command                        |
 | `suso.sthlp` | help file (`help suso`)                  |
 | `suso.jar`   | dependency-free Java backend (HTTP calls)|
+
+**Version 1.9.0 has not been tested on a real server or with a real export.** All tests used made-up data and a mock server.
 
 The other files stay here: `suso.pkg` and `stata.toc` tell `net install` what to copy, `LICENSE` holds the
 license, and this file is the installation guide.
@@ -44,7 +46,7 @@ help suso
 suso doctor, strict
 ```
 
-`suso doctor, strict` should show `ado code build : 1.8.0-FULLREVIEW` and `backend build : 1.8.0`, and end
+`suso doctor, strict` should show `ado code build : 1.9.0-VERSIONS` and `backend build : 1.8.0`, and end
 without an error. The line `running from` shows which `suso.jar` Stata really uses. If the two files do not
 belong together, every command that needs Java stops with r(459) and nothing is sent to the server.
 
@@ -58,8 +60,7 @@ which suso
 suso doctor, strict
 ```
 
-`../examples/README.md` describes an example with made-up interviews. Version 1.8.0 was tested
-with made-up data and a mock server, not yet on a real server.
+`../examples/README.md` describes an example with made-up interviews.
 
 ## If Stata finds the wrong files
 
@@ -80,8 +81,8 @@ ado uninstall suso
 
 If Stata says that more than one package matches, type `ado dir` and then `ado uninstall [#]` for each number.
 
-After an update, make old HTML reports again; existing pages do not change. The changelog
-(`../CHANGELOG_LOCAL.md`) starts with the results, lists and priorities that differ from earlier versions, and says
+After an update, make old HTML reports again; existing pages do not change. The v1.8.0 part of
+the changelog (`../CHANGELOG_LOCAL.md`) starts with the results, lists and priorities that differ from earlier versions, and says
 who is affected.
 
 ## First use

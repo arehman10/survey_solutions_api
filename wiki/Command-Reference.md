@@ -2,7 +2,7 @@
 
 # Command reference
 
-This reference describes the public Stata interface in **suso 1.8.0**. It follows the actual option declarations and routing in [suso.ado](../suso.ado), with explanations from [suso.sthlp](../suso.sthlp). It documents what the wrapper accepts; the server still determines permissions, valid identifiers, and supported API values.
+This reference describes the public Stata interface in **suso 1.9.0**. It follows the actual option declarations and routing in [suso.ado](../suso.ado), with explanations from [suso.sthlp](../suso.sthlp). It documents what the wrapper accepts; the server still determines permissions, valid identifiers, and supported API values.
 
 For setup, see [Getting started](Getting-Started.md) and [Configuration](Configuration.md). For operational recipes, see [Exports and backups](Exports-and-Backups.md), [Paradata analysis](Paradata-Analysis.md), and [Reports and data QC](Reports-and-Data-QC.md).
 
@@ -234,6 +234,8 @@ Prefix each action with `suso export`. See [Exports and backups](Exports-and-Bac
 | `start` | `type(value)`, effective GUID and positive version | `istatus(value)`, `guid(uuid)`, `qver(integer)`, `from(value)`, `to(value)`, `meta`, `nometa`, `paradatareduced`, `translation(uuid)`, `verbose` | Fields, including job ID when returned |
 | `status` | `id(value)` | `verbose` | Fields, `r(preparation_state)`, `r(eta)` while it runs, `r(error)` when it failed |
 | `get` | `type(value)`, `saving(path)`, effective GUID and positive version | `guid(uuid)`, `qver(integer)`, `istatus(value)`, `from(value)`, `to(value)`, `paradatareduced`, `meta`, `nometa`, `translation(uuid)`, `pollsecs(integer)`, `jobtimeout(integer)`, `replace`, `unzip`, `unzipw(value)`, `unzipto(path)`, `verbose` | File, optional extraction; no data import |
+| `get` with `versions()` | `type(STATA)`, `saving(path)`, `versions(all)` or `versions(numlist)`, effective GUID | `appendto(path)`, `clear`, `guid(uuid)`, `istatus(value)`, `from(value)`, `to(value)`, `meta`, `nometa`, `translation(uuid)`, `unzipw(value)`, `pollsecs(integer)`, `jobtimeout(integer)`, `replace`, `verbose` | One archive for each version, and the [appended files](Exports-and-Backups.md#append-several-versions-of-one-questionnaire) |
+| `append` | `files(paths)`, `appendto(path)` | `versions(numlist)`, `unzipw(value)`, `replace`, `clear`, `verbose` | Appended files; no API request |
 | `download` | `id(value)`, `saving(path)` | `replace`, `unzip`, `unzipw(value)`, `unzipto(path)`, `verbose` | File, optional extraction; no data import |
 | `extract` | `file(path)` | `unzipto(path)`, `unzipw(value)` | Local extraction; no API request or data import |
 | `cancel` | `id(value)` and `confirm` to execute | `verbose` | Fields; audited |

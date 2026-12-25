@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find or remove private details in files that are kept or released.
 
-    python tools/release_safety.py scan suso_v1.8.0.zip
+    python tools/release_safety.py scan suso_v1.9.0.zip
     python tools/release_safety.py scan . --allow-host survey.example-institute.org
     python tools/release_safety.py redact build/qa_all
 
