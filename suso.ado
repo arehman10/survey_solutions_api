@@ -9198,6 +9198,16 @@ program _suso_para_skip_page_js
     file write `hf' `"initCompactViews();initActors();initStatuses();initSkipSections();renderSkip();el('sk_actor').addEventListener('change',function(){setActor(this.value,actorLabel(this.value),true);});el('sk_status').addEventListener('change',function(){setStatus(this.value,true);});window.addEventListener('message',function(ev){var d=ev.data||{};if(ev.source!==parent)return;if(d.type==='suso-focus-interview'&&typeof d.id==='string'&&d.id.length<=500){var cs=document.querySelectorAll('.case'),fv=false,fr=false;for(var ci=0;ci<cs.length;ci++)if(cs[ci].textContent.indexOf(d.id)>=0){if(cs[ci].closest('#sk_resolved'))fr=true;else fv=true;}compactView(!fv&&fr?'s_res':'s_ver');for(ci=0;ci<cs.length;ci++){cs[ci].classList.toggle('case-selected',cs[ci].textContent.indexOf(d.id)>=0);if(cs[ci].classList.contains('case-selected')){cs[ci].tabIndex=-1;cs[ci].focus();}}}if(d.type==='suso-actor-filter'&&typeof d.key==='string'&&typeof d.label==='string'&&d.key.length<=500&&d.label.length<=500)setActor(d.key,d.label,false);if(d.type==='suso-status-filter'&&typeof d.key==='string'&&d.key.length<=500)setStatus(d.key,false);});"' _n
 end
 
+* Longest text in bytes, from 1 to max(), so that a new column gets the type compress would give it.
+program _suso_para_strwidth, rclass
+    version 14.2
+    syntax varname(string) [if], MAX(integer)
+    tempvar w
+    quietly gen long `w' = strlen(`varlist') `if'
+    summarize `w', meanonly
+    return scalar width = cond(missing(r(max)),1,max(1,min(r(max),`max')))
+end
+
 * ---- skips: historical answer-removal runs and nearby/linked answers --------
 * A "cascade" is a compact run of >= cascade() consecutive AnswerRemoved events
 * near an AnswerSet. It is a screening signal, not proof of causation or proof
@@ -9416,28 +9426,28 @@ program _suso_para_skips, rclass
     local hasfstate 0
     local hashstate 0
     if `hasvar' {
+        * Only interviews with a removal need the state history.
+        tempvar hasrem
+        quietly sort interview__id para_ord para_seq
+        quietly by interview__id: gen long `hasrem' = sum(sk_isrem)
+        quietly by interview__id: replace `hasrem' = `hasrem'[_N]
         preserve
-        quietly keep if (para_ans | para_rem) & para_qkey!=""
+        quietly keep if (para_ans | para_rem) & para_qkey!="" & `hasrem'>0
         if _N>0 {
+            quietly keep interview__id para_ord para_seq para_qkey para_ans para_val para_tsu
+            sort interview__id para_qkey para_ord para_seq
             quietly gen str16 hist_event = cond(para_ans,"answerset","answerremoved")
             quietly gen strL hist_val = cond(para_ans,para_val,"")
             quietly gen str244 trigger_qkey = para_qkey
             quietly gen double hist_ord = para_ord
             quietly gen double hist_seq = para_seq
             quietly gen double hist_tsu = para_tsu
-            quietly keep interview__id trigger_qkey hist_event hist_val ///
-                hist_ord hist_seq hist_tsu
+            quietly gen byte sk_finalans = para_ans
+            quietly keep interview__id para_qkey trigger_qkey hist_event hist_val ///
+                hist_ord hist_seq hist_tsu sk_finalans
             quietly save `"`HSTATE'"'
             local hashstate 1
-        }
-        restore
-
-        preserve
-        quietly keep if (para_ans | para_rem) & para_qkey!=""
-        if _N>0 {
-            sort interview__id para_qkey para_ord para_seq
             quietly by interview__id para_qkey: keep if _n==_N
-            quietly gen byte sk_finalans = para_ans
             quietly keep interview__id para_qkey sk_finalans
             quietly save `"`FSTATE'"'
             local hasfstate 1
@@ -9445,64 +9455,76 @@ program _suso_para_skips, rclass
         restore
     }
 
+    * Runs are constructed on the FULL event stream: an event between two removals
+    * starts a new run.  The nearest AnswerSet before and after each event is kept
+    * as a row number, so its text is read once per removal and never carried
+    * through the stream.
+    tempvar rise skprev sknext skrow1 sktans sktrem
+    sort interview__id para_ord para_seq
+    quietly by interview__id: gen byte `rise' = sk_isrem & ///
+        (sk_isrem[_n-1]!=1 | para_actor_key!=para_actor_key[_n-1])
+    quietly by interview__id: gen double sk_run = sum(`rise')
+    quietly by interview__id: gen byte `skrow1' = _n==1
+    quietly gen long `skprev' = _n if para_fieldans
+    quietly by interview__id: replace `skprev' = `skprev'[_n-1] if missing(`skprev') & _n>1
+    quietly gen long `sknext' = .
+    mata: _suso_sk_next("para_fieldans", "`skrow1'", "`sknext'")
+    quietly by interview__id: gen double `sktans' = sum(para_fieldans)
+    quietly by interview__id: replace `sktans' = cond(_n==1,`sktans'[_N],0)
+    quietly by interview__id: gen double `sktrem' = sum(para_rem)
+    quietly by interview__id: replace `sktrem' = cond(_n==1,`sktrem'[_N],0)
+    format `sktans' `: format para_fieldans'
+    format `sktrem' `: format para_rem'
+
+    * Text widths of the whole stream, so the saved tables keep their types.
+    if `hasvar' _suso_para_strwidth para_var if para_fieldans, max(80)
+    else {
+        quietly count if para_fieldans
+        local __wvar = cond(r(N)>0,9,1)
+    }
+    if `hasvar' local __wvar = r(width)
+    _suso_para_strwidth para_roster if para_fieldans, max(160)
+    local __wros = r(width)
+    _suso_para_strwidth para_qkey if para_fieldans, max(244)
+    local __wqk = r(width)
+    _suso_para_strwidth para_actor, max(244)
+    local __wact = r(width)
+    _suso_para_strwidth para_actor_key, max(244)
+    local __wack = r(width)
+
+    if `hasvar' quietly gen str`__wvar' sk_lastvar = para_var[`skprev'] if sk_isrem & !missing(`skprev')
+    else quietly gen str`__wvar' sk_lastvar = "(unnamed)" if sk_isrem & !missing(`skprev')
+    quietly gen strL sk_lastval = para_val[`skprev'] if sk_isrem & !missing(`skprev')
+    quietly gen str`__wros' sk_lastroster = para_roster[`skprev'] if sk_isrem & !missing(`skprev')
+    quietly gen str`__wqk' sk_lastqkey = para_qkey[`skprev'] if sk_isrem & !missing(`skprev')
+    quietly gen double sk_lastts  = para_tsu[`skprev'] if sk_isrem & !missing(`skprev')
+    quietly gen double sk_lastord = para_ord[`skprev'] if sk_isrem & !missing(`skprev')
+    quietly gen double sk_lastseq = para_seq[`skprev'] if sk_isrem & !missing(`skprev')
+    * SuSo may record a removal run before the AnswerSet that triggered it, so
+    * the next AnswerSet is an equally explicit candidate.
+    if `hasvar' quietly gen str`__wvar' sk_nextvar = para_var[`sknext'] if sk_isrem & !missing(`sknext')
+    else quietly gen str`__wvar' sk_nextvar = "(unnamed)" if sk_isrem & !missing(`sknext')
+    quietly gen strL sk_nextval = para_val[`sknext'] if sk_isrem & !missing(`sknext')
+    quietly gen str`__wros' sk_nextroster = para_roster[`sknext'] if sk_isrem & !missing(`sknext')
+    quietly gen str`__wqk' sk_nextqkey = para_qkey[`sknext'] if sk_isrem & !missing(`sknext')
+    quietly gen double sk_nextts  = para_tsu[`sknext'] if sk_isrem & !missing(`sknext')
+    quietly gen double sk_nextord = para_ord[`sknext'] if sk_isrem & !missing(`sknext')
+    quietly gen double sk_nextseq = para_seq[`sknext'] if sk_isrem & !missing(`sknext')
+
+    * From here on only removals, one row per interview with its totals, and the
+    * interview keys matter; every other event has done its work.
+    quietly keep if sk_isrem | `skrow1' | para_ev=="keyassigned"
+    * A removal history belongs to the actor who emitted its AnswerRemoved run.
+    * Retain the normalized key as well as the display name: primary interviewer
+    * and last editor are interview context, never substitutes for run ownership.
+    quietly gen str`__wact' sk_actor = para_actor
+    quietly gen str`__wack' sk_actor_key = para_actor_key
     * Interview ownership is the deterministic primary first-pass actor.  Keep the
     * actual removal-run actor separately in sk_actor; a late correction must never
     * relabel the whole interview or its behaviour history.
     quietly gen str244 sk_resp = para_primary
     quietly replace sk_resp = para_lasteditor if sk_resp=="" & para_lasteditor!=""
-
-    * Carry the exact preceding and following AnswerSet through the stream.
-    * Along with the variable and value, retain roster address, instance key,
-    * event order, file-row tiebreaker, and timestamp.
-    if `hasvar' quietly gen str80 sk_lastvar = para_var if para_fieldans
-    else        quietly gen str80 sk_lastvar = "(unnamed)" if para_fieldans
-    quietly gen strL   sk_lastval    = para_val if para_fieldans
-    quietly gen str160 sk_lastroster = para_roster if para_fieldans
-    quietly gen str244 sk_lastqkey   = para_qkey if para_fieldans
-    quietly gen double sk_lastts     = para_tsu if para_fieldans
-    quietly gen double sk_lastord    = para_ord if para_fieldans
-    quietly gen double sk_lastseq    = para_seq if para_fieldans
-
-    * A removal history belongs to the actor who emitted its AnswerRemoved run.
-    * Retain the normalized key as well as the display name: primary interviewer
-    * and last editor are interview context, never substitutes for run ownership.
-    quietly gen str244 sk_actor = para_actor
-    quietly gen str244 sk_actor_key = para_actor_key
-
-    quietly gen str80  sk_nextvar    = sk_lastvar
-    quietly gen strL   sk_nextval    = sk_lastval
-    quietly gen str160 sk_nextroster = sk_lastroster
-    quietly gen str244 sk_nextqkey   = sk_lastqkey
-    quietly gen double sk_nextts     = sk_lastts
-    quietly gen double sk_nextord    = sk_lastord
-    quietly gen double sk_nextseq    = sk_lastseq
-
-    * Shrink the wide working strings before the full-stream carry-forward
-    * sorts.  This is lossless and materially reduces sort/temp I/O on large
-    * paradata exports.
-    capture quietly compress sk_resp sk_lastvar sk_lastroster sk_lastqkey      ///
-        sk_actor sk_actor_key sk_nextvar sk_nextroster sk_nextqkey
-
-    quietly bysort interview__id (para_ord para_seq): ///
-        replace sk_lastvar = sk_lastvar[_n-1] if missing(sk_lastseq) & _n>1
-    quietly by interview__id: replace sk_lastval = sk_lastval[_n-1] if missing(sk_lastseq) & _n>1
-    quietly by interview__id: replace sk_lastroster = sk_lastroster[_n-1] if missing(sk_lastseq) & _n>1
-    quietly by interview__id: replace sk_lastqkey = sk_lastqkey[_n-1] if missing(sk_lastseq) & _n>1
-    quietly by interview__id: replace sk_lastts = sk_lastts[_n-1] if missing(sk_lastseq) & _n>1
-    quietly by interview__id: replace sk_lastord = sk_lastord[_n-1] if missing(sk_lastseq) & _n>1
-    quietly by interview__id: replace sk_lastseq = sk_lastseq[_n-1] if missing(sk_lastseq) & _n>1
-
-    * SuSo may record a removal run before the AnswerSet that triggered it, so
-    * carry the next AnswerSet backward as an equally explicit candidate.
-    gsort interview__id -para_ord -para_seq
-    quietly by interview__id: replace sk_nextvar = sk_nextvar[_n-1] if missing(sk_nextseq) & _n>1
-    quietly by interview__id: replace sk_nextval = sk_nextval[_n-1] if missing(sk_nextseq) & _n>1
-    quietly by interview__id: replace sk_nextroster = sk_nextroster[_n-1] if missing(sk_nextseq) & _n>1
-    quietly by interview__id: replace sk_nextqkey = sk_nextqkey[_n-1] if missing(sk_nextseq) & _n>1
-    quietly by interview__id: replace sk_nextts = sk_nextts[_n-1] if missing(sk_nextseq) & _n>1
-    quietly by interview__id: replace sk_nextord = sk_nextord[_n-1] if missing(sk_nextseq) & _n>1
-    quietly by interview__id: replace sk_nextseq = sk_nextseq[_n-1] if missing(sk_nextseq) & _n>1
-    sort interview__id para_ord para_seq
+    quietly compress sk_resp
 
     * Interview keys for the review page.
     tempfile SKKEY
@@ -9519,16 +9541,12 @@ program _suso_para_skips, rclass
     }
     restore
 
-    * Runs are constructed on the FULL event stream.  Every maximal consecutive
-    * same-actor AnswerRemoved run is an inventory history.  cascade()/window()
+    * Every maximal consecutive same-actor AnswerRemoved run is an inventory history.  cascade()/window()
     * classify a compact-priority subset; they never delete a raw removal from
     * the inventory.  AnswerSet context is reconstructed for every history,
     * independently of whether that history meets the compact threshold.
     sort interview__id para_ord para_seq
-    tempvar rise rmin rmax rspan rtimed dtprev dtnext prevnear nextnear
-    quietly by interview__id: gen byte `rise' = sk_isrem & ///
-        (sk_isrem[_n-1]!=1 | para_actor_key!=para_actor_key[_n-1])
-    quietly by interview__id: gen double sk_run = sum(`rise')
+    tempvar rmin rmax rspan rtimed dtprev dtnext prevnear nextnear
     quietly bysort interview__id sk_run sk_isrem (para_ord para_seq): ///
         gen long sk_len = _N if sk_isrem
     quietly by interview__id sk_run sk_isrem: gen byte sk_first = (_n==1) & sk_isrem
@@ -9912,46 +9930,49 @@ program _suso_para_skips, rclass
             quietly keep interview__id sk_run trigger_qkey trigger_ord trigger_seq
             quietly drop if trigger_qkey=="" | missing(trigger_ord)
             if _N>0 {
-                quietly joinby interview__id trigger_qkey using `"`HSTATE'"', unmatched(none)
-                quietly keep if hist_ord<trigger_ord | ///
-                    (hist_ord==trigger_ord & hist_seq<trigger_seq)
+                tempfile SKTRIGS SKKEYS SKPRIOR
+                quietly save `"`SKTRIGS'"'
+                quietly keep interview__id trigger_qkey
+                quietly bysort interview__id trigger_qkey: keep if _n==1
+                quietly save `"`SKKEYS'"'
+                quietly use `"`HSTATE'"', clear
+                quietly merge m:1 interview__id trigger_qkey using `"`SKKEYS'"', keep(match) nogenerate
+                quietly drop para_qkey sk_finalans
                 if _N>0 {
+                    quietly joinby interview__id trigger_qkey using `"`SKTRIGS'"', unmatched(none)
+                    quietly keep if hist_ord<trigger_ord | ///
+                        (hist_ord==trigger_ord & hist_seq<trigger_seq)
+                }
+                if _N>0 {
+                    quietly gen str244 __suso_runkey = interview__id + "|" + ///
+                        strtrim(string(sk_run,"%21.0g"))
                     quietly sort interview__id sk_run hist_ord hist_seq
+                    quietly save `"`SKPRIOR'"'
                     quietly by interview__id sk_run: keep if _n==_N
                     quietly rename hist_event prev_event
                     quietly rename hist_val prev_value
                     quietly rename hist_ord prev_ord
                     quietly rename hist_seq prev_seq
                     quietly rename hist_tsu prev_tsu
-                    quietly gen str244 __suso_runkey = interview__id + "|" + ///
-                        strtrim(string(sk_run,"%21.0g"))
                     quietly keep __suso_runkey prev_event prev_value ///
                         prev_ord prev_seq prev_tsu
                     quietly bysort __suso_runkey: keep if _n==1
                     quietly isid __suso_runkey
                     quietly save `"`PREVSTATE'"'
                     local hasprevstate 1
-                }
-            }
 
-            quietly use `"`DETBASE'"', clear
-            quietly keep interview__id sk_run trigger_qkey trigger_ord trigger_seq
-            quietly drop if trigger_qkey=="" | missing(trigger_ord)
-            if _N>0 {
-                quietly joinby interview__id trigger_qkey using `"`HSTATE'"', unmatched(none)
-                quietly keep if hist_event=="answerset" & ///
-                    (hist_ord<trigger_ord | (hist_ord==trigger_ord & hist_seq<trigger_seq))
-                if _N>0 {
-                    quietly sort interview__id sk_run hist_ord hist_seq
-                    quietly by interview__id sk_run: keep if _n==_N
-                    quietly rename hist_val oldval
-                    quietly gen str244 __suso_runkey = interview__id + "|" + ///
-                        strtrim(string(sk_run,"%21.0g"))
-                    quietly keep __suso_runkey oldval
-                    quietly bysort __suso_runkey: keep if _n==1
-                    quietly isid __suso_runkey
-                    quietly save `"`PREVANS'"'
-                    local hasprevans 1
+                    * The previous answer: the same history without its removals.
+                    quietly use `"`SKPRIOR'"', clear
+                    quietly keep if hist_event=="answerset"
+                    if _N>0 {
+                        quietly by interview__id sk_run: keep if _n==_N
+                        quietly rename hist_val oldval
+                        quietly keep __suso_runkey oldval
+                        quietly bysort __suso_runkey: keep if _n==1
+                        quietly isid __suso_runkey
+                        quietly save `"`PREVANS'"'
+                        local hasprevans 1
+                    }
                 }
             }
         }
@@ -10252,8 +10273,8 @@ program _suso_para_skips, rclass
     * Compatibility casc_* fields remain compact-only.  removal_/hist_* fields
     * are the exhaustive inventory, while *_all fields stay global when vars()
     * requests a focused view.
-    collapse (sum) n_answers=para_fieldans n_removed=para_fieldrem            ///
-        n_removed_allroles=para_rem removed_view=sk_viewrem                   ///
+    collapse (sum) n_answers=`sktans' n_removed=para_fieldrem                 ///
+        n_removed_allroles=`sktrem' removed_view=sk_viewrem                   ///
         n_removal_histories=sk_viewhistory1                                   ///
         n_removal_histories_all=sk_history1                                   ///
         n_cascades=sk_viewcasc1 n_cascades_all=sk_casc1                       ///
@@ -20230,6 +20251,25 @@ string scalar _suso_qx_optlabel(string scalar omap, string scalar val)
         }
     }
     return("")
+}
+
+// Row number of the next event marked in ANS, or of the row itself when marked,
+// within the interview.  FIRST marks the first row of each interview.
+void _suso_sk_next(string scalar ans, string scalar first, string scalar dst)
+{
+    real colvector A, F, R
+    real scalar i, nx
+    if (st_nobs()==0) return
+    A = st_data(., ans)
+    F = st_data(., first)
+    R = J(rows(A), 1, .)
+    nx = .
+    for (i=rows(A); i>=1; i--) {
+        if (A[i]) nx = i
+        R[i] = nx
+        if (F[i]) nx = .
+    }
+    st_store(., dst, R)
 }
 
 void _suso_qx_apply_labels(string scalar oldv, string scalar newv,
