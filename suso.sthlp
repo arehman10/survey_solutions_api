@@ -3079,6 +3079,10 @@ command fails, repeat it with {opt verbose}.{p_end}
 {cmd:suso.jar} from the same package in one folder. {cmd:which suso} shows the folder that Stata uses. Before
 an update, type {cmd:discard}; see {help suso##cmd_doctor:suso doctor}.{p_end}
 
+{phang}{bf:Memory for ado-files.} Stata keeps 1,000 KB of ado-files in memory, and suso needs more. The first
+suso command therefore sets {cmd:adosize} to 4000 for this Stata session, unless it is higher already. Your saved
+setting does not change; see {help adosize}.{p_end}
+
 {phang}{bf:Status 401 or 403.} 401 means that the user name or password is wrong. 403 means that the account
 may not do this, or does not belong to the workspace; {cmd:suso whoami} shows its role and
 workspaces.{p_end}

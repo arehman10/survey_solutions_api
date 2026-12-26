@@ -757,6 +757,10 @@ end
 *===============================================================================
 program suso, rclass
     version 14.2
+    * Stata keeps at most c(adosize) KB of ado-files in memory, 1000 by default. This
+    * file needs about 1070, so Stata dropped it when another ado-file ran, and read it
+    * again for the next suso command. The limit is raised for this session only.
+    if c(adosize)<4000 quietly set adosize 4000
     * Every routed command starts with a clean request body. Callers that need a
     * body set it after their syntax/validation checks.
     capture macro drop SUSO_BODY_REQ SUSO_LASTHTTP SUSO_LASTMSG
