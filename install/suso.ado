@@ -20341,49 +20341,69 @@ void _suso_suite_write(string scalar fout, string scalar title, string scalar su
 // acronym (VAT) stays.  Scripts written without spaces between words (Chinese,
 // Japanese, Thai, Lao, Khmer, Myanmar, Tibetan) cannot be counted honestly and
 // return -1 (not assessed).  Scripts without letter case keep every word.
-real scalar _suso_rd_words(string scalar t0)
+real scalar _suso_rd_words(string scalar t0) return(_suso_rd_wordsv(t0))
+
+// One count for each title.  Stata compiles a pattern anew each time it differs from the
+// one used just before, so each pattern is applied once, to the words of all titles.
+real colvector _suso_rd_wordsv(string colvector T0)
 {
-    string scalar t
-    string colvector W
-    real colvector keep, caps
-    real scalar i, n, cnt, run
-    t = ustrtrim(ustrregexra(t0, "\s+", " "))
-    if (t=="") return(0)
-    if (ustrregexm(t, "[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}\p{Tibetan}]")) return(-1)
-    W = _suso_qx_split(t, " ")
-    n = rows(W)
-    keep = J(n,1,0)
-    caps = J(n,1,0)
+    string colvector T, W, F
+    real colvector out, none, m, z, keep, caps, first, code
+    real scalar i, j, n, cnt, run
+    T = ustrtrim(ustrregexra(T0, "\s+", " "))
+    n = rows(T)
+    out = J(n,1,0)
+    if (n==0) return(out)
+    none = ustrregexm(T, "[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}\p{Tibetan}]")
+    m = strlen(T) - strlen(subinstr(T, " ", "")) :+ 1
+    z = runningsum(m)
+    W = J(z[n],1,"")
+    for (i=1; i<=n; i++) W[|z[i]-m[i]+1 \ z[i]|] = _suso_qx_split(T[i], " ")
+    keep = ustrregexm(W, "[\p{L}\p{N}]")
+    caps = ustrregexm(W, "\p{Lu}")
+    caps = keep :& caps :& !ustrregexm(W, "\p{Ll}")
+    first = J(n,1,0)
+    F = J(n,1,"")
     for (i=1; i<=n; i++) {
-        keep[i] = ustrregexm(W[i], "[\p{L}\p{N}]")
-        caps[i] = keep[i] & ustrregexm(W[i], "\p{Lu}") & !ustrregexm(W[i], "\p{Ll}")
-    }
-    for (i=1; i<=n; i++) {
-        if (keep[i]) break
-    }
-    if (i<=n) {
-        // a code: short letter/digit chunks joined by . - _ with at least one
-        // digit ("Q1.", "AB.C.5.", "B.3c4.", "12)"), or a lone letter label ("b.", "(a)")
-        if (ustrregexm(W[i], "^\(?(?=.*[0-9])[A-Za-z0-9]{1,6}([.\-_][A-Za-z0-9]{1,6}){0,4}[.):]*$") | ///
-            ustrregexm(W[i], "^\(?[A-Za-z][.)]$")) keep[i] = 0
-    }
-    cnt = 0
-    run = 0
-    for (i=1; i<=n; i++) {
-        if (!keep[i]) continue
-        cnt++
-        if (caps[i]) run++
-        else {
-            if (run>=2) cnt = cnt - run
-            run = 0
+        for (j=z[i]-m[i]+1; j<=z[i]; j++) {
+            if (keep[j]) {
+                first[i] = j
+                F[i] = W[j]
+                break
+            }
         }
     }
-    if (run>=2) cnt = cnt - run
-    return(cnt)
+    // a code: short letter/digit chunks joined by . - _ with at least one
+    // digit ("Q1.", "AB.C.5.", "B.3c4.", "12)"), or a lone letter label ("b.", "(a)")
+    code = ustrregexm(F, "^\(?(?=.*[0-9])[A-Za-z0-9]{1,6}([.\-_][A-Za-z0-9]{1,6}){0,4}[.):]*$") :| ///
+        ustrregexm(F, "^\(?[A-Za-z][.)]$")
+    for (i=1; i<=n; i++) {
+        if (none[i]) {
+            out[i] = -1
+            continue
+        }
+        if (first[i]) {
+            if (code[i]) keep[first[i]] = 0
+        }
+        cnt = 0
+        run = 0
+        for (j=z[i]-m[i]+1; j<=z[i]; j++) {
+            if (!keep[j]) continue
+            cnt++
+            if (caps[j]) run++
+            else {
+                if (run>=2) cnt = cnt - run
+                run = 0
+            }
+        }
+        if (run>=2) cnt = cnt - run
+        out[i] = cnt
+    }
+    return(out)
 }
 
 // Question types whose wording is not read aloud before answering.
-real scalar _suso_rd_typeok(string scalar ty0)
+real colvector _suso_rd_typeok(string colvector ty0)
 {
     return(!ustrregexm(ustrlower(ty0), "gps|geograph|area|picture|photo|image|audio|barcode|qr|current time|variable|static|multimedia|signature"))
 }
@@ -20392,20 +20412,10 @@ real scalar _suso_rd_typeok(string scalar ty0)
 // (assessable: a read-aloud type with at least minwords readable words).
 void _suso_rd_map(real scalar minwords)
 {
-    string colvector T, Y
-    real colvector Wd, Ok
-    real scalar i, n
-    T = st_sdata(., "qx_text")
-    Y = st_sdata(., "qx_type")
-    n = rows(T)
-    Wd = J(n,1,.)
-    Ok = J(n,1,0)
-    for (i=1; i<=n; i++) {
-        Wd[i] = _suso_rd_words(T[i])
-        Ok[i] = _suso_rd_typeok(Y[i]) & Wd[i]>=minwords
-    }
+    real colvector Wd
+    Wd = _suso_rd_wordsv(st_sdata(., "qx_text"))
     st_store(., "rd_words", Wd)
-    st_store(., "rd_ok", Ok)
+    st_store(., "rd_ok", _suso_rd_typeok(st_sdata(., "qx_type")) :& Wd:>=minwords)
 }
 
 // Peer benchmark: the 5th percentile of OTHER interviewers' answer times on the
