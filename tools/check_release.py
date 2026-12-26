@@ -28,8 +28,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_safety  # noqa: E402
 
 DISTRIBUTED = ("suso.ado", "suso.sthlp", "suso.jar", "suso.pkg", "stata.toc", "LICENSE")
-JAVAC = ["-m", "jdk.compiler/com.sun.tools.javac.Main"]
-JAVAP = ["-m", "jdk.jdeps/com.sun.tools.javap.Main"]
+QUICK = ["-XX:TieredStopAtLevel=1"]  # a short run ends before the slower compiler of Java pays off
+JAVAC = [*QUICK, "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+JAVAP = [*QUICK, "-m", "jdk.jdeps/com.sun.tools.javap.Main"]
 
 
 def sha(data: bytes) -> str:
