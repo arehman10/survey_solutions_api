@@ -9,6 +9,7 @@ python3 tests/run_offline.py
 The baseline suites execute the report's JavaScript extracted from the supplied
 `suso.ado`; no Stata or server is required. Additional correction suites in this
 folder are picked up automatically when their filenames contain `regression`.
+The suites run at the same time; `--jobs 1` runs them one after another.
 
 For the source-template DOM integration test, Node.js 18 or later and Python 3
 are required. Install the development-only pinned jsdom dependency:
