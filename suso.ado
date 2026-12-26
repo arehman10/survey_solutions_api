@@ -905,7 +905,7 @@ program _suso_config, rclass
         capture macro drop SUSO_BASE SUSO_WS SUSO_USER SUSO_PWD SUSO_TOKEN          ///
             SUSO_AUTHTYPE SUSO_PROXYHOST SUSO_PROXYPORT SUSO_PROXYUSER SUSO_PROXYPWD ///
             SUSO_INSECURE SUSO_CONNTO SUSO_READTO SUSO_MAXROWS SUSO_AUDIT            ///
-            SUSO_GUID SUSO_QVER SUSO_EXPORTPWD SUSO_JAR SUSO_JARCHECKED             ///
+            SUSO_GUID SUSO_QVER SUSO_EXPORTPWD SUSO_JAR SUSO_JARCHECKED SUSO_JARFAST ///
             SUSO_LASTHTTP SUSO_LASTMSG
         di as txt "suso: configuration cleared for this session."
         * -clear- with other options means: clear first, then apply them.
@@ -1229,8 +1229,11 @@ program _suso_prompt, rclass
     }
     _suso_jar
     mata: st_global("SUSO_PROMPT_USER", st_local("user"))
+    local callver = c(version)
+    if `"$SUSO_JARFAST"'==`"$SUSO_JAR"' & `callver'<15 version 15
     capture noisily javacall org.worldbank.suso.Stata prompt , classpath("$SUSO_JAR")
     local jrc = _rc
+    version `callver'
     capture macro drop SUSO_PROMPT_USER
     if `jrc' {
         di as err "suso: credential prompt could not run (rc=`jrc')."
@@ -1261,8 +1264,11 @@ program _suso_unzip, rclass
     mata: st_global("SUSO_ZIP_FILE", st_local("file"))
     mata: st_global("SUSO_ZIP_DIR",  st_local("dir"))
     mata: st_global("SUSO_ZIP_PWD",  st_local("pwd"))
+    local callver = c(version)
+    if `"$SUSO_JARFAST"'==`"$SUSO_JAR"' & `callver'<15 version 15
     capture noisily javacall org.worldbank.suso.Stata unzip , classpath("$SUSO_JAR")
     local jrc = _rc
+    version `callver'
     capture macro drop SUSO_ZIP_FILE SUSO_ZIP_DIR SUSO_ZIP_PWD
     if `jrc' {
         di as err "suso: unzip bridge failed (rc=`jrc')."
@@ -1325,8 +1331,11 @@ program _suso_gql, rclass
         preserve
         clear
     }
+    local callver = c(version)
+    if `"$SUSO_JARFAST"'==`"$SUSO_JAR"' & `callver'<15 version 15
     capture noisily javacall org.worldbank.suso.Stata gql , classpath("$SUSO_JAR")
     local jrc = _rc
+    version `callver'
     local rc    "$SUSO_RC"
     local http  "$SUSO_HTTP"
     local msg   : copy global SUSO_MSG
@@ -3871,7 +3880,7 @@ program _suso_jarcheck
     version 14.2
     local need "1.8.0"
     if `"$SUSO_JARCHECKED"'==`"$SUSO_JAR|`need'"' exit
-    capture macro drop SUSO_JARBUILD SUSO_JARLOADED SUSO_JARSAME
+    capture macro drop SUSO_JARBUILD SUSO_JARLOADED SUSO_JARSAME SUSO_JARFAST
     capture quietly javacall org.worldbank.suso.Stata jvm , classpath("$SUSO_JAR")
     local rc = _rc
     local build  : copy global SUSO_JARBUILD
@@ -3898,6 +3907,18 @@ program _suso_jarcheck
         _suso_jarcopies
     }
     global SUSO_JARCHECKED `"$SUSO_JAR|`need'"'
+    * Below version 15, -javacall- looks for JAR files in every folder of the
+    * ado-path each time it is called (help version). That search decides which
+    * suso.jar is loaded, so this first call keeps it. When it found the file that
+    * was asked for, or an exact copy, the calls that follow need no search. One
+    * trial call shows that this Stata accepts classpath() alone under version 15.
+    if "`same'"=="1" & c(stata_version)>=15 {
+        capture quietly version 15: javacall org.worldbank.suso.Stata jvm , classpath("$SUSO_JAR")
+        local rc = _rc
+        capture macro drop SUSO_JAVAVER SUSO_JAVAOK SUSO_JARBUILD SUSO_JARLOADED SUSO_JARSAME
+        if `rc'==1 exit 1
+        if !`rc' global SUSO_JARFAST `"$SUSO_JAR"'
+    }
 end
 
 * The workhorse: set bridge globals, call Java, surface results / errors in r().
@@ -3965,8 +3986,11 @@ program _suso_call, rclass
         clear
     }
 
+    local callver = c(version)
+    if `"$SUSO_JARFAST"'==`"$SUSO_JAR"' & `callver'<15 version 15
     capture noisily javacall org.worldbank.suso.Stata run , classpath("$SUSO_JAR")
     local jrc = _rc
+    version `callver'
 
     local rc       "$SUSO_RC"
     local http     "$SUSO_HTTP"
@@ -16387,8 +16411,11 @@ program _suso_para_qxload, rclass
     global SUSO_QX_RESOLVED ""
     global SUSO_QX_RC ""
     global SUSO_QX_MSG ""
+    local callver = c(version)
+    if `"$SUSO_JARFAST"'==`"$SUSO_JAR"' & `callver'<15 version 15
     capture noisily javacall org.worldbank.suso.Stata qxmeta, classpath("$SUSO_JAR")
     local jrc = _rc
+    version `callver'
     local qxrc "$SUSO_QX_RC"
     local qxmsg `"$SUSO_QX_MSG"'
     local qxresolved `"$SUSO_QX_RESOLVED"'
