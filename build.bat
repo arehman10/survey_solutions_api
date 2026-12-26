@@ -26,7 +26,7 @@ if "%JAVA%"=="java" (
   echo ERROR: install JDK 11 or newer and put javac and java on PATH.
   exit /b 1
 )
-set JAVAC="%JAVA%" -m jdk.compiler/com.sun.tools.javac.Main
+set JAVAC="%JAVA%" -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main
 :compiler_found
 set "OUT=%HERE%build\classes"
 set "TOOL=%HERE%build\tools"
@@ -42,9 +42,17 @@ pushd "%HERE%src"
 %JAVAC% --release 11 -Xlint:all -cp "%SFI%" -d "%OUT%" "@%TOOL%\sources.txt"
 if errorlevel 1 exit /b 1
 popd
+if "%JAVA%"=="java" goto java_from_path
+rem Stata's Java holds the compiler, so it runs a single source file directly: one start instead of two.
+"%JAVA%" -XX:TieredStopAtLevel=1 "%HERE%tools\BuildJar.java" "%OUT%" "%DIST%\suso.jar"
+if errorlevel 1 exit /b 1
+goto packed
+:java_from_path
+rem The java on PATH can be one without the compiler: javac compiles the packing tool first.
 %JAVAC% --release 11 -d "%TOOL%" "%HERE%tools\BuildJar.java"
 if errorlevel 1 exit /b 1
 "%JAVA%" -cp "%TOOL%" BuildJar "%OUT%" "%DIST%\suso.jar"
 if errorlevel 1 exit /b 1
+:packed
 echo Built %DIST%\suso.jar ^(SuSo classes only; SFI remains supplied by Stata^).
 endlocal
