@@ -37,6 +37,13 @@ allocation helper and numeric serializer without a server or API credentials.
 The smoke test uses hand-built derived intervals; `do examples/example.do`
 separately exercises event derivation, questionnaire parsing and the full suite.
 
+On Windows, one command runs the Stata smoke tests and the Python regression tests, several at a
+time, and returns when the last one ends. Set `PYTHON` to the Python program first:
+
+```sh
+powershell -ExecutionPolicy Bypass -File tests/run_parallel.ps1 "tests/*_smoke.do,tests/*_regression.py"
+```
+
 `history_index_regression.js` executes the emitted worker with real Blob reads;
 `history_sections_regression.js` tests the raw-history section allocator. DOM
 checks separately exercise assignment lookup, unnamed-actor filtering and
