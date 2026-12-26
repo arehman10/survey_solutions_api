@@ -57,6 +57,57 @@ RESERVED = re.compile(r"(?:^|\.)(?:example\.(?:com|org|net)|example|invalid|test
 SYNTHETIC = re.compile(r"[<$`{}@]|\.\.\.|test|qa|pw|demo|example|sample|synthetic|dummy|fake|secret|password|placeholder|your|wrong|x{3}|\*{2}", re.I)
 
 
+# A pattern is tried only where one of its literals stands: on suso.ado this is 3 to 80 times
+# faster than a search of the whole file.  Same matches, same order.  A new alternative in a
+# pattern needs its literal here; tests/release_safety_regression.py checks this.
+NAMES = ("users", "documents and settings", "/home/")
+SECRETS = ("passw", "pwd(", "token(", "apipassword(", "exportpw(", "proxypass(", "unzipw(")
+TOKENS = ("ghp", "gho", "github_pat", "sk_", "sk-", "xox", "eyJ")
+
+
+def fold(text: str) -> str:
+    """Small letters at the same positions, for patterns that ignore case (re.I also takes these four letters)."""
+    if not text.isascii():
+        for letter, plain in (("\u0130", "i"), ("\u0131", "i"), ("\u017f", "s"), ("\u212a", "k")):
+            text = text.replace(letter, plain)
+    return text.lower()
+
+
+def places(text: str, literals: tuple) -> list[int]:
+    found = []
+    for literal in literals:
+        at = text.find(literal)
+        while at >= 0:
+            found.append(at)
+            at = text.find(literal, at + 1)
+    return sorted(found)
+
+
+def matches(pattern: re.Pattern, text: str, literals: tuple, small: str | None = None):
+    """pattern.finditer(text) for a pattern whose every match begins with one of the literals."""
+    end = 0
+    for at in places(text if small is None else small, literals):
+        m = pattern.match(text, at) if at >= end else None
+        if m:
+            end = m.end()
+            yield m
+
+
+def in_lines(pattern: re.Pattern, text: str, literals: tuple, small: str):
+    """pattern.finditer(text) for a pattern that stays in one line and holds one of the literals."""
+    end = 0
+    for at in places(small, literals):
+        if at >= end:
+            stop = text.find("\n", at)
+            stop = len(text) if stop < 0 else stop
+            yield from pattern.finditer(text, text.rfind("\n", 0, at) + 1, stop)
+            end = stop
+
+
+def licence_lines(pattern: re.Pattern, text: str) -> list:
+    return list(pattern.finditer(text)) if any(x in text for x in ("Stata license:", "Serial number:", "Licensed to:")) else []
+
+
 class Finding(tuple):
     """(kind, place, hint)"""
 
@@ -80,34 +131,41 @@ def scan_text(place: str, text: str, allowed: set[str] = frozenset(), code: bool
     def add(kind: str, position: int, hint: str) -> None:
         found.append(Finding(kind, f"{place}:{text.count(chr(10), 0, position) + 1}", hint))
 
-    for m in LICENCE.finditer(text):
+    small = fold(text)
+    for m in licence_lines(LICENCE, text):
         add("licence line", m.start(), m[1])
-    joined = re.sub(r"\r?\n> ", "", text) if "\n> " in text else text
-    for m in USER.finditer(joined):
+    joined = unwrap(text) if "\n> " in text else text
+    for m in in_lines(USER, joined, NAMES, small if joined is text else unwrap(small)):
         if m[1].lower().rstrip(".") not in NOBODY:
             found.append(Finding("user name in a path", place if joined is not text else f"{place}:{text.count(chr(10), 0, m.start()) + 1}", mask(m[1])))
-    for m in KEY.finditer(text):
+    for m in matches(KEY, text, ("-----BEGIN ",)):
         add("private key", m.start(), "PEM block")
-    for m in TOKEN.finditer(text):
+    for m in matches(TOKEN, text, TOKENS):
         add("token", m.start(), mask(m[0]))
-    for m in BASIC.finditer(text):
+    for m in matches(BASIC, text, ("Basic",)):
         try:
             pair = base64.b64decode(m[1] + "=" * (-len(m[1]) % 4)).decode("utf-8")
         except (ValueError, UnicodeDecodeError):
             continue
         if ":" in pair and not SYNTHETIC.search(pair) and not code:
             add("credentials", m.start(), "Basic authorization")
-    for m in USERINFO.finditer(text):
+    for m in matches(USERINFO, text, ("http",), small):
         if not (SYNTHETIC.search(m[2]) or SYNTHETIC.search(m[1])) and not code:
             add("credentials", m.start(), "name and password in an address")
     if not code:
-        for m in SECRET.finditer(text):
+        for m in matches(SECRET, text, SECRETS, small):
             if re.search("[A-Za-z0-9]{3}", m[1]) and not SYNTHETIC.search(m[1]):
                 add("credentials", m.start(1), mask(m[1]))
-    for m in HOST.finditer(text):
+    for m in matches(HOST, text, ("http",), small):
         if not is_public(m[1], allowed):
             add("server address", m.start(1), mask(m[1]))
     return found
+
+
+def unwrap(text: str) -> str:
+    r"""Join the lines that Stata broke: the same as re.sub(r"\r?\n> ", "", text)."""
+    *parts, last = text.split("\n> ")
+    return "".join(p[:-1] if p.endswith("\r") else p for p in parts) + last
 
 
 def decode(data: bytes) -> str:
@@ -154,13 +212,18 @@ def is_code(place: str) -> bool:
 
 def scan_entries(entries, allowed: set[str] = frozenset()) -> list[Finding]:
     """Scan (name, bytes) pairs.  A serial number seen in one file is searched in all."""
-    found, serials, kept = [], set(), []
+    found, serials, kept, clean = [], set(), [], set()
     for name, data in entries:
         for place, raw, _ in members(name, data):
-            text = decode(raw)
-            serials |= set(SERIAL.findall(text))
-            found += scan_text(place, text, allowed, is_code(place))
             kept.append((place, raw))
+            if (raw, is_code(place)) in clean:
+                continue  # the same file again, such as install/suso.ado: nothing was found in it
+            text = decode(raw)
+            serials |= {m[1] for m in licence_lines(SERIAL, text)}
+            here = scan_text(place, text, allowed, is_code(place))
+            found += here
+            if not here:
+                clean.add((raw, is_code(place)))
     for serial in serials:
         found += [Finding("serial number", place, mask(serial)) for place, raw in kept
                   if serial.encode() in raw or serial.encode("utf-16-le") in raw]
