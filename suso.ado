@@ -21996,6 +21996,45 @@ string scalar _suso_apvers(real rowvector V)
 // (also those of Arabic, Urdu, Hindi and Chinese) mean the same. A text of marks alone stays as it is.
 string matrix _suso_apnorm(string matrix S)
 {
+    string matrix   T
+    real colvector  r
+    real scalar     j
+    // Long lists: most texts are plain ASCII, and most lists have them again in each version.
+    // Turkish and Azeri have another small letter for the capital I.
+    if (rows(S)<50 | ustrlower("I")!="i") return(_suso_apnormx(S))
+    T = S
+    for (j=1; j<=cols(S); j++) {
+        if (j==1) T[.,1] = _suso_apnormv(S[.,1])
+        else {
+            T[.,j] = T[.,1]
+            r = selectindex(S[.,j]:!=S[.,1])
+            if (length(r)) T[r,j] = _suso_apnormv(S[r,j])
+        }
+    }
+    return(T)
+}
+
+string colvector _suso_apnormv(string colvector S)
+{
+    string colvector T
+    string scalar    a
+    real colvector   p, r
+    real scalar      c
+    // p: texts that are ASCII without control characters. A byte that is not UTF-8 also counts as one character.
+    p = (strlen(S):==ustrlen(S)) :& (ustrinvalidcnt(S):==0)
+    a = invtokens(S', "")
+    for (c=1; c<=127; c++) {
+        if (c==32) c = 127
+        if (strpos(a, char(c))) p = p :& !strpos(S, char(c))
+    }
+    T = strtrim(stritrim(subinstr(subinstr(strlower(S), char(96), "'"), char(34), "'")))
+    r = selectindex(!p :| (strpos(" .,;:!?", substr(T,-1,1)):>0))
+    if (length(r)) T[r] = _suso_apnormx(S[r])
+    return(T)
+}
+
+string matrix _suso_apnormx(string matrix S)
+{
     string matrix T
     T = ustrregexra(ustrlower(S), "[\s\u00A0]+", " ")
     T = ustrregexra(T, "[\u00AB\u00BB\u2018-\u201F\u2039\u203A\u0060\x22]", "'")
@@ -22209,19 +22248,21 @@ void _suso_apconvert(string scalar name, string scalar c, string scalar t, strin
 // Rows of x with each code. codes is sorted; x is one version's column.
 real colvector _suso_apcount(real colvector x, real colvector codes)
 {
-    real colvector s, n
+    real colvector s, n, f
     real scalar    i, k
     n = J(rows(codes), 1, 0)
     if (!rows(x) | !rows(codes)) return(n)
     s = sort(x, 1)
+    // f: first record of each distinct value, and one place after the last record
+    f = rows(s)>1 ? selectindex(1 \ (s[|2\rows(s)|]:!=s[|1\rows(s)-1|])) \ rows(s)+1 : (1\2)
     k = 1
-    for (i=1; i<=rows(s); i++) {
+    for (i=1; i<rows(f); i++) {
         while (k<=rows(codes)) {
-            if (codes[k]>=s[i]) break
+            if (codes[k]>=s[f[i]]) break
             k++
         }
         if (k>rows(codes)) break
-        if (codes[k]==s[i]) n[k] = n[k] + 1
+        if (codes[k]==s[f[i]]) n[k] = f[i+1] - f[i]
     }
     return(n)
 }
@@ -22245,7 +22286,7 @@ void _suso_apjudge(real colvector codes, string matrix T, real matrix H, real ma
     real matrix      R, P
     transmorphic     A
     string colvector keys
-    real colvector   a, b, ci, cj
+    real colvector   a, b, ci, cj, same, r
 
     C = rows(codes)
     K = cols(ver)
@@ -22255,7 +22296,21 @@ void _suso_apjudge(real colvector codes, string matrix T, real matrix H, real ma
     dmov = J(0,1,"")
     rmov = J(0,1,.)
     lev  = mov = nrec = J(C,1,0)
-    for (c=1; c<=C; c++) {
+    // Lists can have thousands of options, and few of them differ.
+    same = codes:<.
+    for (i=1; i<=K; i++) same = same :& (H[.,i]:!=0) :& (Z[.,i]:==Z[.,1])
+    r = selectindex(same)
+    if (length(r)) {
+        // The newest text; with records the text of the newest version that has some.
+        text[r] = T[r,1]
+        for (i=K; i>=1; i--) {
+            r = selectindex(same :& (n[.,i]:>0))
+            if (length(r)) text[r] = T[r,i]
+        }
+    }
+    r = selectindex(!same)
+    for (m=1; m<=length(r); m++) {
+        c = r[m]
         for (i=K; i>=1; i--) if (H[c,i]) text[c] = T[c,i]
         if (codes[c]>=.) continue
         // Without a text the code is a plain number, in whatever version.
@@ -22297,8 +22352,10 @@ void _suso_apjudge(real colvector codes, string matrix T, real matrix H, real ma
     // The same text under other codes in another version.
     A = asarray_create()
     asarray_notfound(A, J(0,2,.))
+    // An option that is the same in all versions has not moved.
     for (i=1; i<=K; i++) {
-        for (c=1; c<=C; c++) {
+        for (m=1; m<=length(r); m++) {
+            c = r[m]
             if (!H[c,i] | codes[c]>=. | Z[c,i]=="") continue
             asarray(A, Z[c,i], asarray(A, Z[c,i]) \ (i, c))
         }
@@ -22353,7 +22410,11 @@ void _suso_apside(pointer(real colvector) rowvector pv, pointer(string colvector
     real colvector v, o
     string colvector t
     codes = J(0,1,.)
-    for (i=1; i<=cols(pv); i++) if (pv[i]!=NULL) codes = codes \ *pv[i]
+    for (i=1; i<=cols(pv); i++) {
+        if (pv[i]==NULL) continue
+        if (rows(codes)==rows(*pv[i])) if (codes==*pv[i]) continue
+        codes = codes \ *pv[i]
+    }
     codes = uniqrows(codes)
     T = J(rows(codes), cols(pv), "")
     H = J(rows(codes), cols(pv), 0)
@@ -22362,6 +22423,11 @@ void _suso_apside(pointer(real colvector) rowvector pv, pointer(string colvector
         o = order(*pv[i], 1)
         v = (*pv[i])[o]
         t = (*pt[i])[o]
+        if (rows(v)==rows(codes)) if (v==codes) {
+            T[.,i] = t
+            H[.,i] = J(rows(v),1,1)
+            continue
+        }
         k = 1
         for (c=1; c<=rows(v); c++) {
             while (codes[k]!=v[c]) k++
