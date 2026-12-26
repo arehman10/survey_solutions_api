@@ -19340,6 +19340,12 @@ end
 *===============================================================================
 * Mata: questionnaire HTML parser (used by suso paradata qx / skips qx() / report qx())
 *===============================================================================
+* Mata's optimizer takes 1.6 of the 1.8 seconds that Stata needs to read this file, nearly all of it
+* for one long function (_suso_apone). It is off for the Mata code below; the last line of the file
+* restores your setting. This must stay below the last program: if suso is already in memory when
+* somebody runs this file, Stata stops at a program above, and the setting is not touched.
+local suso_mataopt = c(mataoptimize)
+mata: mata set mataoptimize off
 version 14.2
 mata:
 
@@ -23609,3 +23615,4 @@ void _suso_aprun(string scalar lout, string scalar lreplace)
 }
 
 end
+mata: mata set mataoptimize `suso_mataopt'
