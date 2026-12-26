@@ -57,3 +57,7 @@ responsive interview whose duration signal clears after filtering. The DOM
 regressions exercise search, saved values, neutral results, CSV, and the suite's
 mirrored variable/value selectors. `examples/preview/filter-search-example.html`
 opens the source-generated synthetic reproduction with responsive = 1.
+
+Begin a new test do-file with `clear`, `clear results`, `clear programs` and `clear mata`.
+In Stata 19 the first `clear all` of a session starts Java, which takes two to four seconds.
+These commands keep frames, scalars and matrices; drop them yourself when a test uses them.
