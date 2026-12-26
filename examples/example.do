@@ -2,7 +2,11 @@
 * Start Stata in the package folder (the one with suso.ado), then:  do examples/example.do
 * No server, no password. Results go to examples/generated/.
 version 14.2
-clear all
+* Not -clear all-: in Stata 19 the first one of a session starts Java, two to four seconds.
+clear
+clear results
+clear programs
+clear mata
 set more off
 capture confirm file "suso.ado"
 if _rc {
