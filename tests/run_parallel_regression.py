@@ -84,6 +84,12 @@ try:
         assert code == 1 and lines == [("FAIL", "slow.py")] and "stopped after 3 s" in text, text
         if (root / "child.txt").is_file():
             assert not alive((root / "child.txt").read_text()), "a process that the stopped file had started still runs"
+        # Windows PowerShell waits for at most 63 processes at once; more files than that must still all run.
+        (root / "many").mkdir()
+        for i in range(66):
+            (root / f"many/m{i}.py").write_text("import time; time.sleep(4)")
+        code, lines, text = run(root, logs, ["many\\*.py"], "-MaxParallel", "66")
+        assert code == 0 and len(lines) == 66 and "66 of 66 files passed" in text, text[-600:]
         assert other.poll() is None, "the runner stopped a process that it did not start"
 finally:
     other.kill()

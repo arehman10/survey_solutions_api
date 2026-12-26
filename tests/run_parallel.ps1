@@ -25,6 +25,7 @@ param(
     [string]$Stata = $env:SUSO_STATA, [string]$Python = $env:PYTHON, [string]$Node = $env:NODE
 )
 $ErrorActionPreference = 'Stop'
+$MaxParallel = [math]::Max(1, [math]::Min($MaxParallel, 63))   # WaitAny below takes no more in Windows PowerShell
 if (!$Folder) { $Folder = Split-Path $PSScriptRoot }
 $Folder = (Resolve-Path -LiteralPath $Folder).Path
 $files = @($File | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { if ([IO.Path]::IsPathRooted($_)) { $_ } else { Join-Path ([Management.Automation.WildcardPattern]::Escape($Folder)) $_ } } |
