@@ -178,8 +178,9 @@ final class Qx {
             if (string17.isEmpty() || string.isEmpty()) continue;
             linkedHashMap.put(string17, string);
         }
+        Map<String, List<String>> names = new HashMap<>();
         for (Map<String, String> map3 : arrayList2) {
-            map3.put("qx_enable_deps", Qx.truncate(Qx.dependencyClosure(map3.getOrDefault("qx_enable", ""), linkedHashMap), 12000));
+            map3.put("qx_enable_deps", Qx.truncate(Qx.dependencyClosure(map3.getOrDefault("qx_enable", ""), linkedHashMap, names), 12000));
         }
         return arrayList2;
     }
@@ -217,28 +218,40 @@ final class Qx {
         }
     }
 
-    private static String dependencyClosure(String string, Map<String, String> map) {
+    private static String dependencyClosure(String string, Map<String, String> map, Map<String, List<String>> names) {
         LinkedHashSet<String> linkedHashSet = new LinkedHashSet<>();
-        Qx.collectDependencies(string == null ? "" : string, map, linkedHashSet, new LinkedHashSet<>(), 0);
+        Qx.collectDependencies(Qx.dependencyNames(string), map, names, linkedHashSet, new HashMap<>(), 0);
         return String.join(" ", linkedHashSet);
     }
 
-    private static void collectDependencies(String string, Map<String, String> map, Set<String> set, Set<String> set2, int n) {
-        if (string == null || string.isEmpty() || n > 12) {
+    /**
+     * Adds the names of a condition and of the calculated variables behind it, in reading order.
+     * A calculated variable is followed again only when it is reached at a smaller depth than
+     * before: another visit cannot add a name, and following every route multiplies the work
+     * when calculated variables use each other.
+     */
+    private static void collectDependencies(List<String> list, Map<String, String> map, Map<String, List<String>> names, Set<String> set, Map<String, Integer> reached, int n) {
+        if (n > 12) {
             return;
         }
-        String string2 = QUOTED.matcher(Qx.stripComments(string)).replaceAll(" ");
-        Matcher matcher = IDENT.matcher(string2);
-        while (matcher.find()) {
-            String string3 = matcher.group();
-            String string4 = string3.toLowerCase(Locale.ROOT);
-            if (Qx.isDependencyKeyword(string4)) continue;
-            set.add(string3);
-            String string5 = map.get(string3);
-            if (string5 == null || !set2.add(string3)) continue;
-            Qx.collectDependencies(string5, map, set, set2, n + 1);
-            set2.remove(string3);
+        for (String name : list) {
+            set.add(name);
+            String calculation = map.get(name);
+            if (calculation == null || reached.getOrDefault(name, Integer.MAX_VALUE) <= n) continue;
+            reached.put(name, n);
+            Qx.collectDependencies(names.computeIfAbsent(name, key -> Qx.dependencyNames(calculation)), map, names, set, reached, n + 1);
         }
+    }
+
+    /** The names in one expression, without quoted text, comments and C# words. */
+    private static List<String> dependencyNames(String string) {
+        List<String> list = new ArrayList<>();
+        if (string == null || string.isEmpty()) return list;
+        Matcher matcher = IDENT.matcher(QUOTED.matcher(Qx.stripComments(string)).replaceAll(" "));
+        while (matcher.find()) {
+            if (!Qx.isDependencyKeyword(matcher.group().toLowerCase(Locale.ROOT))) list.add(matcher.group());
+        }
+        return list;
     }
 
     private static boolean isDependencyKeyword(String string) {
