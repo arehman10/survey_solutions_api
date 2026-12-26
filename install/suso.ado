@@ -733,20 +733,20 @@ void _suso_cell_state(string scalar v, string scalar row, real colvector R, real
 void suso_jsonesc_var(string scalar src, string scalar dst)
 {
     // Escape the whole column at once. The backslash must come first.
-    real scalar      c
+    real scalar      c, i
     string scalar    hex
+    string rowvector F, R
     string colvector X
     if (st_nobs()==0) return
     X = subinstr(st_sdata(., src), "\", "\\")
-    X = subinstr(subinstr(X, char(34), "\u0022"), char(36), "\u0024")
-    X = subinstr(subinstr(X, char(39), "\u0027"), char(96), "\u0060")
-    X = subinstr(subinstr(X, char(8), "\b"), char(9), "\t")
-    X = subinstr(subinstr(X, char(10), "\n"), char(13), "\r")
-    X = subinstr(X, char(12), "\f")
-    X = subinstr(subinstr(subinstr(X, "<", "\u003C"), ">", "\u003E"), "&", "\u0026")
+    F = (char(34),char(36),char(39),char(96),char(8),char(9),char(10),char(13),char(12),char(60),char(62),char(38))
+    R = ("\u0022","\u0024","\u0027","\u0060","\b","\t","\n","\r","\f","\u003C","\u003E","\u0026")
+    for (i=1; i<=cols(F); i++) if (any(strpos(X, F[i]))) X = subinstr(X, F[i], R[i])
     hex = "0123456789ABCDEF"
     for (c=1; c<32; c++) {
-        if (c<8 | c==11 | c>13) X = subinstr(X, char(c), "\u00" + substr(hex,floor(c/16)+1,1) + substr(hex,mod(c,16)+1,1))
+        if (c<8 | c==11 | c>13) {
+            if (any(strpos(X, char(c)))) X = subinstr(X, char(c), "\u00" + substr(hex,floor(c/16)+1,1) + substr(hex,mod(c,16)+1,1))
+        }
     }
     st_sstore(., dst, X)
 }
@@ -7858,9 +7858,10 @@ program _suso_para_timing, rclass
     quietly gen byte `pauto' = para_autorem & `pactor'
     quietly gen long `pfr' = para_fastrun if para_firstpass & `pactor'
     quietly gen long `localday' = dofc(para_tivwl) if !missing(para_tivwl)
-    quietly egen byte `daytag' = tag(interview__id `localday') if !missing(`localday')
-    quietly egen byte `daytagfirst' = tag(interview__id `localday') if ///
-        para_firstpass & !missing(`localday')
+    * One marked row per interview and calendar day.
+    quietly gen byte `daytag' = 0
+    quietly gen byte `daytagfirst' = 0
+    mata: _suso_day_tag("interview__id", "`localday'", "para_firstpass", "`daytag'", "`daytagfirst'")
 
     * One primary-tablet offset vote per interview, then the survey mode.  This
     * makes standalone Night flags use the same atypical-offset guard as HTML.
@@ -10756,10 +10757,6 @@ program _suso_para_skips, rclass
                     exit 602
                 }
             }
-            tempfile DET1 DET2
-            quietly save `"`DET1'"'
-            * Exact old/new transition is already stored in DET1.
-            quietly use `"`DET1'"', clear
             if `haskey' quietly merge m:1 interview__id using `"`SKKEY'"', keep(master match) nogenerate
             capture confirm variable ikey
             if _rc quietly gen ikey = ""
@@ -11024,7 +11021,6 @@ program _suso_para_skips, rclass
             file write `hf' `"<button type='button' class='chiputil' id='sk_collall'>Collapse all</button>"' _n
             file write `hf' `"</nav>"' _n
             file write `hf' `"<div class="how"><b>Coverage:</b> every role-scoped AnswerRemoved event is retained, including singleton and paired histories. <b>Compact priority</b> means at least `cascade' consecutive removals, a fully timed run within `window' seconds, and a bounded nearby AnswerSet. Outside-pattern and timing-unknown histories still receive final-state adjudication. Question identity unavailable is an explicit review category. A questionnaire relationship is context, not proof of cause.</div>"' _n
-            quietly save `"`DET2'"'
 
             file write `hf' `"<div class='sblock' id='s_pat'><button class='shead' type='button' aria-expanded='false'><h2>Technical pattern summary</h2><span class='sfind' id='f_pat'></span><span class='chev'>&#9654;</span></button><div class='sbody'>"' _n
             file write `hf' `"<div class="meta">This table covers every filtered inventory history. Compact histories are the threshold/window subset; outside events are retained rather than discarded.</div>"' _n
@@ -11040,7 +11036,6 @@ program _suso_para_skips, rclass
             file write `hf' `"<div class="foot">Produced by suso paradata skips (suso v1.9.0). Exhaustive histories are audit inventory; compact classification is a prioritization signal, not proof of misconduct. Actor ownership is the actor who emitted the AnswerRemoved run. Current/final status uses data() when supplied, otherwise paradata workflow history.</div>"' _n
             file write `hf' `"</div><script>"' _n
             file write `hf' `"var SK={meta:{allRole:`nraw_allroles_global',role:`nraw_role_global',globalHistories:`nhist_global',globalCompact:`ncasc_global',globalCompactEvents:`ncompactevents_global'},cases:["' _n
-            quietly use `"`DET2'"', clear
             forvalues i = 1/`=_N' {
                 file write `hf' (cond(`i'==1,"",",")) (j_obj[`i']) _n
             }
@@ -19948,6 +19943,50 @@ void _suso_tally(string scalar ids, string scalar bin, string scalar stem, real 
     C = J(m, top+1, 0)
     for (g=1; g<=m; g++) for (i=f[g]; i<=r[g]; i++) if (B[i]<.) C[g,B[i]+1] = C[g,B[i]+1]+1
     st_store(r, st_addvar("double", stem:+strofreal(0..top)), C)
+}
+
+// Marks the first event of each calendar day in each interview, once for all
+// events and once for the events in SEL.  The rows of an interview must be together;
+// the order of its events does not matter.
+void _suso_day_tag(string scalar id, string scalar day, string scalar sel,
+    string scalar dst, string scalar dstsel)
+{
+    string colvector S
+    real colvector G, D, use
+    if (st_nobs()==0) return
+    S = st_sdata(., id)
+    G = J(rows(S), 1, 1)
+    if (rows(S)>1) G = runningsum(1 \ (S[|2 \ .|] :!= S[|1 \ rows(S)-1|]))
+    D = st_data(., day)
+    use = (D:<.) :& (S:!="")
+    st_store(., dst, _suso_day_first(G, D, use))
+    st_store(., dstsel, _suso_day_first(G, D, use :& (st_data(., sel):!=0)))
+}
+
+real colvector _suso_day_first(real colvector G, real colvector D, real colvector use)
+{
+    real colvector I, R, O, C
+    real matrix X
+    real scalar n
+    R = J(rows(G), 1, 0)
+    I = selectindex(use)
+    if (length(I)==0) return(R)   // one row without a day: selectindex() returns 1 x 0
+    X = G[I], D[I]
+    n = rows(X)
+    if (n>1) {
+        // rows that repeat the day of the row before cannot be a first row
+        C = 1 \ rowmax(X[|2,1 \ n,2|] :!= X[|1,1 \ n-1,2|])
+        I = select(I, C)
+        X = select(X, C)
+        n = rows(X)
+        // a clock set back can return to a day already seen
+        O = order((X, I), (1,2,3))
+        I = I[O]
+        X = X[O,.]
+        if (n>1) I = select(I, 1 \ rowmax(X[|2,1 \ n,2|] :!= X[|1,1 \ n-1,2|]))
+    }
+    R[I] = J(rows(I), 1, 1)
+    return(R)
 }
 
 // [interview index, actor, actor key] rows, then the section rows file.
